@@ -550,7 +550,7 @@ async function exportImprovedVideo(opts = {}) {
       });
       await deliverVideoBlob(mp4Blob, `aula-${slugify(connectedCourseName())}-${profile.key}-${profile.height}p.mp4`, {
         title: connectedCourseName(), description: buildReport(), tags: state.analysis ? state.analysis.keywords : [],
-        isShort: false, forceSend: !!opts.forceSend
+        durationSec: state.duration, isShort: false, forceSend: !!opts.forceSend
       });
       return;
     } catch (e) {
@@ -625,7 +625,7 @@ async function exportImprovedVideo(opts = {}) {
     });
     await deliverVideoBlob(mp4Blob, `aula-${slugify(connectedCourseName())}-${profile.key}-${profile.height}p.mp4`, {
       title: connectedCourseName(), description: buildReport(), tags: state.analysis ? state.analysis.keywords : [],
-      isShort: false, forceSend: !!opts.forceSend
+      durationSec: state.duration, isShort: false, forceSend: !!opts.forceSend
     });
   } catch (e) {
     console.warn("Conversão p/ MP4 falhou; baixando gravação bruta:", e);
@@ -1743,7 +1743,7 @@ async function exportClipVertical(clip, opts = {}) {
       });
       await deliverVideoBlob(mp4Blob, `corte-${clip.rank}-${slugify(clip.cover)}-1080x1920.mp4`, {
         title: clip.title, description: clip.caption, tags: clip.tags.split(/\s+/).map((t) => t.replace(/^#/, "")),
-        isShort: true, forceSend: !!opts.forceSend
+        durationSec: clip.duration, isShort: true, forceSend: !!opts.forceSend
       });
       return;
     } catch (e) {
@@ -1818,7 +1818,7 @@ async function exportClipVertical(clip, opts = {}) {
     });
     await deliverVideoBlob(mp4Blob, `corte-${clip.rank}-${slugify(clip.cover)}-1080x1920.mp4`, {
       title: clip.title, description: clip.caption, tags: clip.tags.split(/\s+/).map((t) => t.replace(/^#/, "")),
-      isShort: true, forceSend: !!opts.forceSend
+      durationSec: clip.duration, isShort: true, forceSend: !!opts.forceSend
     });
   } catch (e) {
     console.warn("Conversão do corte p/ MP4 falhou; baixando gravação bruta:", e);
@@ -2055,6 +2055,8 @@ function isAutoConnected(platform) {
   return false;
 }
 function updateAutoPublishUI() {
+  const disc = $("#btnDisconnectYouTube");
+  if (disc) disc.hidden = !state.ytConn;
   const yt = $("#ytStatus"), tt = $("#tiktokStatus"), ig = $("#igStatus");
   if (yt) yt.textContent = state.ytConn ? `✅ Conectado: ${state.ytConn.label} (envio direto liberado)` : "Não conectado. O login é feito na conta Google (janela oficial) — a senha nunca passa por este sistema.";
   if (tt) tt.textContent = state.ttConn ? `✅ Conectado: @${state.ttConn.label}` : ($("#tiktokAccessToken") && $("#tiktokAccessToken").value ? "Token salvo — clique em “Testar token” para validar." : "Não conectado.");
@@ -2063,7 +2065,10 @@ function updateAutoPublishUI() {
 function saveAutoPrefs() {
   const data = {
     ytClientId: $("#ytClientId") ? $("#ytClientId").value : "",
+    ttClientKey: $("#ttClientKey") ? $("#ttClientKey").value : "",
+    ttClientSecret: $("#ttClientSecret") ? $("#ttClientSecret").value : "",
     tiktokToken: $("#tiktokAccessToken") ? $("#tiktokAccessToken").value : "",
+    fbAppId: $("#fbAppId") ? $("#fbAppId").value : "",
     igUserId: $("#igUserId") ? $("#igUserId").value : "",
     igToken: $("#igAccessToken") ? $("#igAccessToken").value : "",
     igPublicUrl: $("#igPublicUrl") ? $("#igPublicUrl").value : "",
@@ -2076,6 +2081,9 @@ function loadAutoPrefs() {
     const d = JSON.parse(localStorage.getItem(AUTO_CONN_KEY) || localStorage.getItem(OLD_AUTO_CONN_KEY) || "null");
     if (!d) return;
     if (d.ytClientId && $("#ytClientId")) $("#ytClientId").value = d.ytClientId;
+    if (d.ttClientKey && $("#ttClientKey")) $("#ttClientKey").value = d.ttClientKey;
+    if (d.ttClientSecret && $("#ttClientSecret")) $("#ttClientSecret").value = d.ttClientSecret;
+    if (d.fbAppId && $("#fbAppId")) $("#fbAppId").value = d.fbAppId;
     if (d.tiktokToken && $("#tiktokAccessToken")) $("#tiktokAccessToken").value = d.tiktokToken;
     if (d.igUserId && $("#igUserId")) $("#igUserId").value = d.igUserId;
     if (d.igToken && $("#igAccessToken")) $("#igAccessToken").value = d.igToken;
@@ -2315,6 +2323,8 @@ async function uploadToInstagram(blob, meta, onProgress) {
 }
 /* --- Entrega: baixa (se pedido) + envia direto (se conectado) --- */
 async function deliverVideoBlob(blob, filename, meta = {}) {
+  // Salva localmente (IndexedDB) primeiro: fica na Biblioteca p/ baixar/enviar depois, sem reexportar.
+  try { await saveLocalVideoBlob(blob, filename, meta); renderLocalLibrary(); } catch (e) { console.warn("Biblioteca local indisponível:", e); }
   const platform = ($("#selAutoPlatform") && $("#selAutoPlatform").value) || "youtube";
   const label = autoPlatformLabel(platform);
   const autoWanted = !!meta.forceSend || ($("#chkAutoSend") && $("#chkAutoSend").checked);
@@ -2367,7 +2377,7 @@ if ($("#btnExportAndSend")) $("#btnExportAndSend").addEventListener("click", () 
   }
   exportImprovedVideo({ forceSend: true });
 });
-["ytClientId", "tiktokAccessToken", "igUserId", "igAccessToken", "igPublicUrl"].forEach((id) => {
+["ytClientId", "ttClientKey", "ttClientSecret", "tiktokAccessToken", "fbAppId", "igUserId", "igAccessToken", "igPublicUrl"].forEach((id) => {
   const el = document.getElementById(id);
   if (el) el.addEventListener("change", saveAutoPrefs);
 });
@@ -2533,6 +2543,322 @@ async function importYouTubeLink(downloadVideo) {
 if ($("#btnImportYt")) $("#btnImportYt").addEventListener("click", () => importYouTubeLink(false));
 if ($("#btnDownloadYt")) $("#btnDownloadYt").addEventListener("click", () => importYouTubeLink(true));
 if ($("#ytUrlInput")) $("#ytUrlInput").addEventListener("keydown", (e) => { if (e.key === "Enter") importYouTubeLink(false); });
+
+/* ---------------- Biblioteca de vídeos LOCAIS (IndexedDB) + OAuth Client (TikTok/Facebook) ---------------- */
+function lbOpen() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) return reject(new Error("IndexedDB indisponível neste navegador"));
+    const req = indexedDB.open("graphoclip_library_v1", 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains("videos")) db.createObjectStore("videos", { keyPath: "id" });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+function lbPut(record) {
+  return lbOpen().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction("videos", "readwrite");
+    tx.objectStore("videos").put(record);
+    tx.oncomplete = () => { db.close(); resolve(record); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  }));
+}
+function lbGetAll() {
+  return lbOpen().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction("videos", "readonly");
+    const req = tx.objectStore("videos").getAll();
+    req.onsuccess = () => resolve((req.result || []).sort((a, b) => b.createdAt - a.createdAt));
+    req.onerror = () => reject(req.error);
+    tx.oncomplete = () => db.close();
+  }));
+}
+function lbGet(id) {
+  return lbOpen().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction("videos", "readonly");
+    const req = tx.objectStore("videos").get(id);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+    tx.oncomplete = () => db.close();
+  }));
+}
+function lbDelete(id) {
+  return lbOpen().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction("videos", "readwrite");
+    tx.objectStore("videos").delete(id);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  }));
+}
+function lbClear() {
+  return lbOpen().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction("videos", "readwrite");
+    tx.objectStore("videos").clear();
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  }));
+}
+async function saveLocalVideoBlob(blob, filename, meta = {}) {
+  const record = {
+    id: "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+    title: meta.title || filename,
+    filename,
+    blob,
+    mime: blob.type || "video/mp4",
+    size: blob.size,
+    durationSec: meta.durationSec || 0,
+    isShort: !!meta.isShort,
+    description: meta.description || "",
+    tags: Array.isArray(meta.tags) ? meta.tags : [],
+    createdAt: Date.now()
+  };
+  await lbPut(record);
+  return record;
+}
+async function renderLocalLibrary() {
+  const wrap = $("#localLibraryList");
+  if (!wrap) return;
+  try {
+    const items = await lbGetAll();
+    if (!items.length) {
+      wrap.innerHTML = `<div class="empty-state">Nenhum vídeo local ainda.<br>Exporte um vídeo ou corte e ele aparecerá aqui.</div>`;
+      return;
+    }
+    wrap.innerHTML = items.map((it) => `
+      <div class="library-item">
+        <div class="library-icon">${it.isShort ? "📱" : "🎬"}</div>
+        <div>
+          <strong>${escapeHtml(it.title)}</strong>
+          <div class="library-meta">${escapeHtml(it.filename)} · ${fmtSize(it.size)}${it.durationSec ? " · " + fmtTime(it.durationSec) : ""} · ${new Date(it.createdAt).toLocaleString("pt-BR")} · MP4 local</div>
+        </div>
+        <div class="library-actions">
+          <button class="btn btn-ghost btn-small" data-lib="preview" data-id="${it.id}" type="button">▶ Prévia</button>
+          <button class="btn btn-ghost btn-small" data-lib="download" data-id="${it.id}" type="button">⬇ Baixar</button>
+          <button class="btn btn-small send" data-lib="send" data-id="${it.id}" type="button">🚀 Enviar (OAuth)</button>
+          <button class="btn btn-ghost btn-small btn-danger" data-lib="delete" data-id="${it.id}" type="button">🗑</button>
+        </div>
+      </div>`).join("");
+  } catch (e) {
+    wrap.innerHTML = `<div class="empty-state">Biblioteca local indisponível nesta origem/navegador (${escapeHtml(e.message)}). Os vídeos continuam sendo baixados normalmente.</div>`;
+  }
+}
+async function sendLibraryVideo(entry) {
+  const platform = ($("#selAutoPlatform") && $("#selAutoPlatform").value) || "youtube";
+  const label = autoPlatformLabel(platform);
+  if (!isAutoConnected(platform)) {
+    switchTab("social");
+    toast(`Conecte ${label} com OAuth Client na seção “Publicação automática” para enviar este vídeo local.`, true);
+    return;
+  }
+  const wrap = $("#autoPublishProgress");
+  if (wrap) wrap.hidden = false;
+  const pubWrap = $("#publishProgress");
+  if (pubWrap) pubWrap.hidden = false;
+  const onP = (p, l) => {
+    setUploadProgress(p, l);
+    const pct = Math.round(clamp(p, 0, 1) * 100);
+    const pb = $("#publishBar"), pl = $("#publishLabel");
+    if (pb) pb.style.width = pct + "%";
+    if (pl) pl.textContent = l + " " + pct + "%";
+  };
+  onP(0.02, `Enviando vídeo local p/ ${label}…`);
+  autoLog(`🚀 Enviando da biblioteca: ${entry.filename} (${fmtSize(entry.size)}) → ${label}…`);
+  try {
+    const meta = { title: entry.title, description: entry.description, tags: entry.tags, isShort: entry.isShort };
+    let result;
+    if (platform === "youtube") result = await uploadToYouTube(entry.blob, meta, onP);
+    else if (platform === "tiktok") result = await uploadToTikTok(entry.blob, meta, onP);
+    else result = await uploadToInstagram(entry.blob, meta, onP);
+    onP(1, "Concluído!");
+    autoLog(`✅ Publicado (${label}): ${result.url}`);
+    toast(`🚀 Vídeo local enviado para ${label}! ${result.url}`);
+  } catch (e) {
+    autoLog(`❌ Falha no envio (${label}): ${e.message}`);
+    toast(`⚠️ Falha ao enviar o vídeo local: ${e.message}`, true);
+  } finally {
+    setTimeout(() => { if (wrap) wrap.hidden = true; if (pubWrap) pubWrap.hidden = true; }, 1800);
+  }
+}
+if ($("#localLibraryList")) $("#localLibraryList").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-lib]");
+  if (!btn) return;
+  const entry = await lbGet(btn.dataset.id).catch(() => null);
+  if (!entry) { toast("Este vídeo não está mais na biblioteca (foi apagado?).", true); renderLocalLibrary(); return; }
+  const action = btn.dataset.lib;
+  if (action === "preview") {
+    loadVideoFile(new File([entry.blob], entry.filename, { type: entry.mime || "video/mp4" }));
+    $("#playerWrap").scrollIntoView({ behavior: "smooth", block: "center" });
+    toast(`▶ Pré-visualizando da biblioteca: ${entry.title}`);
+  } else if (action === "download") {
+    downloadBlob(entry.blob, entry.filename);
+  } else if (action === "send") {
+    sendLibraryVideo(entry);
+  } else if (action === "delete") {
+    if (confirm(`Apagar “${entry.title}” da biblioteca local?`)) {
+      await lbDelete(entry.id).catch(() => {});
+      renderLocalLibrary();
+      toast("Vídeo removido da biblioteca local.");
+    }
+  }
+});
+if ($("#btnRefreshLibrary")) $("#btnRefreshLibrary").addEventListener("click", () => renderLocalLibrary());
+if ($("#btnClearLibrary")) $("#btnClearLibrary").addEventListener("click", async () => {
+  if (!confirm("Apagar TODOS os vídeos da biblioteca local? Esta ação não pode ser desfeita.")) return;
+  await lbClear().catch(() => {});
+  renderLocalLibrary();
+  toast("Biblioteca local limpa.");
+});
+renderLocalLibrary();
+
+/* --- YouTube: origem p/ cadastrar no OAuth Client + desconectar --- */
+if ($("#ytOriginHint")) {
+  $("#ytOriginHint").textContent = (location.origin && location.origin !== "null")
+    ? location.origin
+    : "http://127.0.0.1:8765 (abra via servidor local — OAuth não funciona em file://)";
+}
+if ($("#btnDisconnectYouTube")) $("#btnDisconnectYouTube").addEventListener("click", () => {
+  state.ytAccessToken = "";
+  state.ytConn = null;
+  updateAutoPublishUI();
+  autoLog("YouTube desconectado (token descartado; o Client ID continua salvo).");
+  toast("YouTube desconectado.");
+});
+
+/* --- TikTok: OAuth (authorization code) --- */
+function oauthRedirectUri() {
+  return (location.origin && location.origin !== "null") ? location.origin + "/" : "http://127.0.0.1:8765/";
+}
+function startTikTokOAuth() {
+  if (location.origin === "null") {
+    toast("Abra o GraphoClip via http://127.0.0.1:8765 (servidor local) — OAuth não funciona em file://.", true);
+    return;
+  }
+  const key = ($("#ttClientKey") && $("#ttClientKey").value.trim()) || "";
+  const secret = ($("#ttClientSecret") && $("#ttClientSecret").value.trim()) || "";
+  if (!key) { toast("Informe o OAuth Client Key do seu app no TikTok for Developers.", true); $("#ttClientKey").focus(); return; }
+  if (!secret) { toast("Informe também o Client Secret (necessário para trocar o código por token).", true); $("#ttClientSecret").focus(); return; }
+  saveAutoPrefs();
+  const stateVal = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  try { sessionStorage.setItem("graphoclip_tt_state", stateVal); } catch (e) {}
+  const url = "https://www.tiktok.com/v2/auth/authorize/"
+    + "?client_key=" + encodeURIComponent(key)
+    + "&scope=" + encodeURIComponent("user.info.basic,video.publish")
+    + "&response_type=code"
+    + "&redirect_uri=" + encodeURIComponent(oauthRedirectUri())
+    + "&state=" + encodeURIComponent(stateVal);
+  window.open(url, "_blank", "width=560,height=720");
+  const st = $("#tiktokStatus");
+  if (st) st.textContent = "Autorizando no TikTok… autorize na janela que abriu; ao voltar, o token é trocado automaticamente.";
+  autoLog("🎵 OAuth do TikTok iniciado (janela de autorização).");
+}
+async function exchangeTikTokCodeIfPresent() {
+  let params;
+  try { params = new URLSearchParams(location.search); } catch (e) { return; }
+  const code = params.get("code");
+  if (!code) return;
+  const cleanUrl = () => {
+    try {
+      const u = new URL(location.href);
+      u.searchParams.delete("code");
+      u.searchParams.delete("state");
+      history.replaceState({}, "", u.pathname + u.search + u.hash);
+    } catch (e) {}
+  };
+  const key = ($("#ttClientKey") && $("#ttClientKey").value.trim()) || "";
+  const secret = ($("#ttClientSecret") && $("#ttClientSecret").value.trim()) || "";
+  const st = $("#tiktokStatus");
+  if (!key || !secret) {
+    if (st) st.textContent = "Código OAuth do TikTok recebido, mas faltam Client Key/Secret salvos — preencha e clique em “Entrar com TikTok” novamente.";
+    cleanUrl();
+    return;
+  }
+  if (st) st.textContent = "Trocando o código OAuth do TikTok por token…";
+  try {
+    const body = new URLSearchParams({
+      client_key: key,
+      client_secret: secret,
+      code,
+      grant_type: "authorization_code",
+      redirect_uri: oauthRedirectUri()
+    });
+    const res = await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body
+    });
+    const j = await res.json().catch(() => ({}));
+    const token = j.access_token || (j.data && j.data.access_token);
+    if (!token) throw new Error(j.error_description || j.error || ("HTTP " + res.status));
+    if ($("#tiktokAccessToken")) $("#tiktokAccessToken").value = token;
+    saveAutoPrefs();
+    cleanUrl();
+    await connectTikTok();
+  } catch (e) {
+    cleanUrl();
+    if (st) st.textContent = "Falha na troca OAuth do TikTok: " + e.message + " (confira Client Key/Secret e se a Redirect URI cadastrada no app é exatamente: " + oauthRedirectUri() + ")";
+    toast("Falha no OAuth do TikTok: " + e.message, true);
+  }
+}
+if ($("#btnTikTokOAuthLogin")) $("#btnTikTokOAuthLogin").addEventListener("click", startTikTokOAuth);
+exchangeTikTokCodeIfPresent();
+
+/* --- Facebook/Instagram: OAuth via JS SDK --- */
+let _fbSdkPromise = null;
+function loadFacebookSDK(appId) {
+  if (window.FB && window.__fbAppId === appId) return Promise.resolve();
+  if (_fbSdkPromise) return _fbSdkPromise;
+  _fbSdkPromise = new Promise((resolve, reject) => {
+    window.fbAsyncInit = () => {
+      try {
+        window.FB.init({ appId, cookie: true, xfbml: false, version: ($("#selIgApiVersion") && $("#selIgApiVersion").value) || "v21.0" });
+        window.__fbAppId = appId;
+        resolve();
+      } catch (e) { reject(e); }
+    };
+    if (document.getElementById("facebook-jssdk")) {
+      const iv = setInterval(() => { if (window.FB) { clearInterval(iv); window.fbAsyncInit(); } }, 200);
+      setTimeout(() => { clearInterval(iv); if (!window.FB) reject(new Error("SDK do Facebook não carregou")); }, 15000);
+      return;
+    }
+    const s = document.createElement("script");
+    s.id = "facebook-jssdk";
+    s.src = "https://connect.facebook.net/pt_BR/sdk.js";
+    s.onerror = () => reject(new Error("Não consegui carregar o SDK do Facebook"));
+    document.head.appendChild(s);
+  });
+  return _fbSdkPromise;
+}
+async function connectFacebookOAuth() {
+  const appId = ($("#fbAppId") && $("#fbAppId").value.trim()) || "";
+  if (!appId) { toast("Informe o Facebook App ID (OAuth Client) do seu app Meta.", true); $("#fbAppId").focus(); return; }
+  saveAutoPrefs();
+  try { await loadFacebookSDK(appId); }
+  catch (e) { toast("Não consegui carregar o login do Facebook: " + e.message, true); return; }
+  window.FB.login(async (res) => {
+    try {
+      if (!res || res.status !== "connected" || !res.authResponse || !res.authResponse.accessToken) {
+        toast("Login com Facebook cancelado ou sem acesso público.", true);
+        return;
+      }
+      const token = res.authResponse.accessToken;
+      if ($("#igAccessToken")) $("#igAccessToken").value = token;
+      const v = ($("#selIgApiVersion") && $("#selIgApiVersion").value) || "v21.0";
+      const accounts = await (await fetch(`https://graph.facebook.com/${v}/me/accounts?fields=name,instagram_account{id,username}&access_token=${encodeURIComponent(token)}`)).json();
+      if (accounts.error) throw new Error(accounts.error.message || "erro ao listar Páginas");
+      const page = (accounts.data || []).find((p) => p.instagram_account);
+      if (page && page.instagram_account && page.instagram_account.id && $("#igUserId")) {
+        $("#igUserId").value = page.instagram_account.id;
+      }
+      saveAutoPrefs();
+      await connectInstagram();
+      toast(page ? `📘 Facebook conectado via Página “${page.name}”${page.instagram_account ? " (@ " + (page.instagram_account.username || "") + ")" : ""}.` : "Facebook conectado — informe manualmente o ID da conta do Instagram.");
+    } catch (e) {
+      toast("Falha no OAuth do Facebook: " + e.message, true);
+    }
+  }, { scope: "instagram_basic,instagram_content_publish,pages_show_list,pages_read_engagement", auth_type: "rerequest" });
+}
+if ($("#btnFacebookOAuth")) $("#btnFacebookOAuth").addEventListener("click", connectFacebookOAuth);
 
 /* ---------------- Inicialização ---------------- */
 (function init() {

@@ -428,7 +428,7 @@
             <div class="form-field full">
               <label for="ytClientId">ID do cliente OAuth do Google (YouTube Data API)</label>
               <input type="text" id="ytClientId" placeholder="Ex.: 123456789012-abcdefghijklmnopqrstuvwxyz123456.apps.googleusercontent.com">
-              <small class="hint">Como obter (5 min, grátis): Google Cloud Console → APIs e Serviços → Credenciais → Criar ID do cliente OAuth → Aplicativo Web → em “Origens JavaScript autorizadas” adicione a origem desta página (ex.: <code>http://127.0.0.1:8766</code> ou <code>http://localhost:8000</code>). Ative também a <strong>YouTube Data API v3</strong> em APIs e Serviços → Biblioteca.</small>
+              <small class="hint">Como obter (5 min, grátis): Google Cloud Console → APIs e Serviços → Credenciais → Criar ID do cliente OAuth → Aplicativo Web → em “Origens JavaScript autorizadas” adicione a origem desta página: <code id="ytOriginHint">http://127.0.0.1:8765</code>. Ative também a <strong>YouTube Data API v3</strong> em APIs e Serviços → Biblioteca. Com o OAuth Client conectado, os vídeos gerados localmente sobem direto para sua conta.</small>
             </div>
             <div class="form-field">
               <label for="selYtPrivacy">Privacidade do envio</label>
@@ -440,7 +440,8 @@
             </div>
             <div class="form-field">
               <label>Conexão</label>
-              <button id="btnConnectYouTube" class="btn btn-primary btn-small" type="button" style="width:100%">🔗 Conectar minha conta do YouTube</button>
+              <button id="btnConnectYouTube" class="btn btn-primary btn-small" type="button" style="width:100%">🔗 Conectar minha conta do YouTube (OAuth Client)</button>
+              <button id="btnDisconnectYouTube" class="btn btn-ghost btn-small btn-danger" type="button" style="width:100%;margin-top:8px" hidden>Desconectar o YouTube</button>
               <small class="hint" id="ytStatus">Não conectado. O login é feito na conta Google (janela oficial) — a senha nunca passa por este sistema.</small>
             </div>
           </div>
@@ -448,8 +449,20 @@
 
         <div id="tiktokConnBox" class="conn-platform-box" hidden>
           <div class="form-grid" style="margin-bottom:10px">
+            <div class="form-field">
+              <label for="ttClientKey">OAuth Client Key (TikTok for Developers)</label>
+              <input type="text" id="ttClientKey" placeholder="Ex.: aw1234567890abcdef">
+            </div>
+            <div class="form-field">
+              <label for="ttClientSecret">OAuth Client Secret <small class="hint">(troca do código — fica só neste navegador)</small></label>
+              <input type="password" id="ttClientSecret" placeholder="Client secret do seu app TikTok">
+            </div>
             <div class="form-field full">
-              <label for="tiktokAccessToken">Access Token do TikTok (Content Posting API)</label>
+              <button id="btnTikTokOAuthLogin" class="btn btn-primary btn-small" type="button">🎵 Entrar com TikTok (OAuth)</button>
+              <small class="hint">Abre a autorização oficial do TikTok. No seu app, cadastre como Redirect URI exatamente a origem desta página (ex.: <code>http://127.0.0.1:8765/</code>). Ao voltar, o GraphoClip troca o código pelo token automaticamente. <strong>Uso pessoal/local:</strong> o secret fica no seu navegador — em produção, essa troca deve ser feita em backend.</small>
+            </div>
+            <div class="form-field full">
+              <label for="tiktokAccessToken">…ou Access Token do TikTok (Content Posting API)</label>
               <input type="password" id="tiktokAccessToken" placeholder="Cole o access_token gerado no seu app do TikTok for Developers">
               <small class="hint">Requer app aprovado em developers.tiktok.com com os escopos <code>video.publish</code> e <code>user.info.basic</code>. Apps não auditados só conseguem postar como <strong>privado</strong> — por isso o padrão abaixo é SELF_ONLY.</small>
             </div>
@@ -485,7 +498,15 @@
               </select>
             </div>
             <div class="form-field full">
-              <label for="igAccessToken">Access Token da Graph API (instagram_content_publish)</label>
+              <label for="fbAppId">Facebook App ID (OAuth Client — login com Facebook)</label>
+              <input type="text" id="fbAppId" placeholder="Ex.: 123456789012345 — App ID do seu app Meta for Developers">
+            </div>
+            <div class="form-field full">
+              <button id="btnFacebookOAuth" class="btn btn-primary btn-small" type="button">📘 Entrar com Facebook (OAuth) e detectar a conta</button>
+              <small class="hint">Abre o login oficial do Facebook com os escopos do Instagram; ao conectar, o GraphoClip busca sua Página e a conta do Instagram vinculada automaticamente. No app Meta, adicione esta origem em “Domínios”/redirects do Login com Facebook.</small>
+            </div>
+            <div class="form-field full">
+              <label for="igAccessToken">…ou Access Token da Graph API (instagram_content_publish)</label>
               <input type="password" id="igAccessToken" placeholder="Cole o token de acesso de longa duração">
             </div>
             <div class="form-field full">
@@ -679,7 +700,17 @@
           </button>
         </div>
 
-        <div class="publish-box">
+        <h3 class="section-subtitle">🗂️ Biblioteca de vídeos locais</h3>
+        <p class="hint">Todo vídeo e corte **gerado/exportado** é salvo automaticamente aqui no navegador (IndexedDB), já no MP4 da plataforma — sem ocupar sua pasta de downloads. Devolva um item para a prévia, baixe de novo ou **envie direto com o OAuth conectado** na aba Shorts &amp; Canal Dark.</p>
+        <div id="localLibraryList" class="library-list">
+          <div class="empty-state">Nenhum vídeo local ainda.<br>Exporte um vídeo ou corte e ele aparecerá aqui.</div>
+        </div>
+        <div class="row-actions">
+          <button id="btnRefreshLibrary" class="btn btn-ghost btn-small" type="button">🔄 Atualizar lista</button>
+          <button id="btnClearLibrary" class="btn btn-ghost btn-small btn-danger" type="button">🗑️ Limpar biblioteca</button>
+        </div>
+
+        <div class="publish-box" style="margin-top:16px">
           <div>
             <strong>Publicar na plataforma conectada</strong>
             <p class="hint" id="publishHint">Conecte uma plataforma na aba “Conectar Curso” para habilitar.</p>

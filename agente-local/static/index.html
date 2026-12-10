@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agente Local — Email • Teams • Jira • Reuniões</title>
+<style>
+  :root{--bg:#0f1420;--card:#182033;--line:#273350;--txt:#e8ecf6;--mut:#93a0bd;--acc:#5b8cff;--ok:#3ecf8e;--warn:#ffb84d;--bad:#ff6b7a}
+  *{box-sizing:border-box} body{margin:0;font:15px/1.5 system-ui,Segoe UI,Arial;background:var(--bg);color:var(--txt)}
+  header{padding:18px 24px;border-bottom:1px solid var(--line);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  header h1{font-size:19px;margin:0} header .badge{font-size:12px;background:var(--card);border:1px solid var(--line);padding:4px 10px;border-radius:99px;color:var(--mut)}
+  nav.tabs{display:flex;gap:6px;padding:10px 24px 0;flex-wrap:wrap}
+  nav.tabs button{background:transparent;border:1px solid var(--line);color:var(--mut);padding:8px 14px;border-radius:8px 8px 0 0;cursor:pointer}
+  nav.tabs button.on{background:var(--card);color:var(--txt);border-bottom-color:var(--card)}
+  main{padding:18px 24px 40px;max-width:1180px;margin:auto}
+  section.panel{display:none;background:var(--card);border:1px solid var(--line);border-radius:0 10px 10px 10px;padding:18px}
+  section.panel.on{display:block}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+  .box{background:#101828;border:1px solid var(--line);border-radius:10px;padding:14px}
+  .box h3{margin:0 0 8px;font-size:15px} .mut{color:var(--mut);font-size:13px}
+  .pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);margin-right:4px}
+  .pill.ok{color:var(--ok);border-color:var(--ok)} .pill.warn{color:var(--warn);border-color:var(--warn)} .pill.bad{color:var(--bad);border-color:var(--bad)}
+  button.act{background:var(--acc);color:#fff;border:0;padding:9px 14px;border-radius:8px;cursor:pointer;font-weight:600}
+  button.ghost{background:transparent;color:var(--txt);border:1px solid var(--line);padding:9px 14px;border-radius:8px;cursor:pointer}
+  button.danger{background:transparent;color:var(--bad);border:1px solid var(--bad);padding:9px 14px;border-radius:8px;cursor:pointer}
+  input[type=text],textarea{width:100%;background:#0b1120;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:10px}
+  #chatlog{height:340px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:12px;background:#0b1120;margin-bottom:10px}
+  .msg{margin:8px 0;padding:10px 12px;border-radius:10px;max-width:88%;white-space:pre-wrap}
+  .msg.me{background:#1d3a6e;margin-left:auto} .msg.bot{background:#1a2438}
+  .cardconfirm{border:1px solid var(--warn);border-radius:10px;padding:12px;margin:8px 0;background:#141b2c}
+  .src{font-size:12.5px;color:var(--mut);margin:3px 0 3px 14px}
+  ul.tight{margin:4px 0 4px 18px;padding:0} table{width:100%;border-collapse:collapse;font-size:13.5px}
+  td,th{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+  .tl{border-left:3px solid var(--acc);margin-left:8px;padding-left:16px}
+  .tl div{margin:12px 0} .tl .when{font-size:12px;color:var(--mut)}
+</style>
+</head>
+<body>
+<header>
+  <h1>🤖 Agente Local</h1>
+  <span class="badge" id="modeBadge">carregando…</span>
+  <span class="badge">Email · Teams · Jira · Reuniões · Transcrições</span>
+  <span class="badge">127.0.0.1 — só na sua máquina</span>
+</header>
+
+<nav class="tabs">
+  <button data-tab="chat" class="on">💬 Conversar / marcar reunião</button>
+  <button data-tab="painel">📌 Pendências (email × Teams × Jira)</button>
+  <button data-tab="reunioes">🎙️ Reuniões e relatórios</button>
+  <button data-tab="cronograma">🗓️ Cronograma de evolução</button>
+</nav>
+
+<main>
+  <!-- CHAT -->
+  <section class="panel on" id="panel-chat">
+    <div id="chatlog"></div>
+    <div style="display:flex;gap:8px">
+      <input type="text" id="chatInput" placeholder="Ex.: preciso de reunião amanhã às 14h com Ana Souza e Bruno Lima, título Revisão do PROJ-101, duração 1h">
+      <button class="act" id="btnSend">Enviar</button>
+    </div>
+    <p class="mut">O agente monta o convite e mostra <strong>todos os envolvidos para você confirmar</strong> antes de enviar.
+    Testes: “reunião sexta às 10:30 com Carla, título PROJ-102, 30min” · “preciso falar com Diego” (vai pedir o que falta).</p>
+  </section>
+
+  <!-- PAINEL -->
+  <section class="panel" id="panel-painel">
+    <div class="grid">
+      <div class="box"><h3>📧 Emails recentes</h3><div id="emails"></div></div>
+      <div class="box"><h3>💬 Conversas do Teams</h3><div id="chats"></div></div>
+    </div>
+    <h3 style="margin:20px 0 8px">📌 Pendências cruzadas — Jira × email × Teams</h3>
+    <div id="pendencias"></div>
+  </section>
+
+  <!-- REUNIÕES -->
+  <section class="panel" id="panel-reunioes">
+    <div id="meetings"></div>
+    <h3>Relatórios gerados</h3>
+    <div id="reports"><p class="mut">Nenhum relatório ainda. Na reunião acima, clique em “Gerar relatório da transcrição”.</p></div>
+  </section>
+
+  <!-- CRONOGRAMA -->
+  <section class="panel" id="panel-cronograma">
+    <p class="mut">Linha do tempo automática: convites, relatórios e tarefas combinadas em cada reunião.</p>
+    <div class="tl" id="timeline"></div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav.tabs button').forEach(x => x.classList.remove('on'));
+  document.querySelectorAll('section.panel').forEach(x => x.classList.remove('on'));
+  b.classList.add('on'); $('#panel-' + b.dataset.tab).classList.add('on');
+  if (b.dataset.tab === 'cronograma') loadTimeline();
+  if (b.dataset.tab === 'reunioes') loadMeetings();
+});
+const api = (p, opt) => fetch(p, opt).then(r => r.json());
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function addMsg(txt, who='bot') {
+  const d = document.createElement('div'); d.className = 'msg ' + who; d.textContent = txt;
+  $('#chatlog').appendChild(d); $('#chatlog').scrollTop = 1e9; return d;
+}
+function meetingCard(m) {
+  const d = document.createElement('div'); d.className = 'cardconfirm';
+  d.innerHTML = `<strong>📅 Confirmar convite (nada enviado ainda)</strong>
+    <ul class="tight"><li><b>Título:</b> ${esc(m.title)}</li>
+    <li><b>Quando:</b> ${esc(m.start)} → ${esc(m.end)}</li>
+    <li><b>Envolvidos:</b> ${m.attendees.map(a => esc(a.name) + (a.email ? ' (' + esc(a.email) + ')' : ' (sem email)')).join(', ')}</li></ul>
+    <button class="act">✅ Confirmar e enviar convite</button> <button class="danger">❌ Cancelar</button>`;
+  const [yes, no] = d.querySelectorAll('button');
+  yes.onclick = async () => { const r = await api(`/api/meetings/${m.id}/confirm`, {method:'POST'});
+    addMsg(`✅ Convite enviado: "${r.title}" — ${r.start}\nLink (${m.graph ? 'Teams' : 'simulação'}): ${r.join_url}`); d.remove(); loadMeetings(); };
+  no.onclick = async () => { await api(`/api/meetings/${m.id}/cancel`, {method:'POST'});
+    addMsg('❌ Cancelado. Nenhum convite enviado.'); d.remove(); };
+  return d;
+}
+async function sendChat(text) {
+  if (!text.trim()) return;
+  addMsg(text, 'me'); $('#chatInput').value = '';
+  const r = await api('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text})});
+  addMsg(r.reply);
+  if (r.meeting) $('#chatlog').appendChild(meetingCard(r.meeting));
+}
+$('#btnSend').onclick = () => sendChat($('#chatInput').value);
+$('#chatInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(e.target.value); });
+
+async function loadDashboard() {
+  const h = await api('/api/health').catch(() => ({}));
+  $('#modeBadge').textContent = `Graph: ${h.graph ? 'real' : 'simulação'} · Jira: ${h.jira ? 'real' : 'simulação'} · IA: ${h.llm || 'auto'}`;
+  const d = await api('/api/dashboard');
+  $('#emails').innerHTML = d.emails.map(m => `<div style="margin:10px 0"><b>${esc(m.subject)}</b> ${m.unread ? '<span class="pill bad">não lido</span>' : ''}
+    <div class="mut">${esc(m.from)} · ${esc(m.date)}</div><div class="mut">${esc(m.body)}</div></div>`).join('');
+  $('#chats').innerHTML = d.chats.map(c => `<div style="margin:10px 0"><b>#${esc(c.channel)}</b> <span class="mut">${esc(c.from)} · ${esc(c.date)}</span><div>${esc(c.text)}</div></div>`).join('');
+  $('#pendencias').innerHTML = '<table><tr><th>Jira</th><th>Status / prazo / resp.</th><th>Onde aparece</th><th>Situação</th></tr>' +
+    d.crosslink.map(i => `<tr><td><b>${esc(i.key)}</b><br>${esc(i.summary)}</td>
+      <td>${esc(i.status)} · ${esc(i.due)}<br><span class="mut">${esc(i.assignee)} · prioridade ${esc(i.priority)}</span></td>
+      <td>${i.sources.map(s => `<div class="src">${s.type === 'email' ? '📧' : '💬'} ${esc(s.label)}</div>`).join('') || '<span class="mut">sem menções</span>'}</td>
+      <td>${i.done ? '<span class="pill ok">concluído</span>' : i.pending ? '<span class="pill warn">pendente</span><br><span class="mut">' + i.pending_reasons.map(esc).join('<br>') + '</span>' : '<span class="pill">ok</span>'}</td></tr>`).join('') + '</table>';
+}
+
+async function loadMeetings() {
+  const [ms, rs] = await Promise.all([api('/api/meetings'), api('/api/reports')]);
+  $('#meetings').innerHTML = ms.map(m => `<div class="box" style="margin-bottom:10px">
+    <b>${esc(m.title)}</b> <span class="pill">${esc(m.status)}</span>
+    <div class="mut">${esc(m.start)} → ${esc(m.end)} · ${m.attendees.map(a => esc(a.name)).join(', ')}</div>
+    ${m.join_url ? `<div class="mut">Link: ${esc(m.join_url)}</div>` : ''}
+    ${m.status === 'aguardando_confirmacao' ? `<button class="act" onclick="confirmM(${m.id})">✅ Confirmar e enviar</button>` : ''}
+    <button class="ghost" onclick="genReport(${m.id})">🎙️ Gerar relatório da transcrição</button>
+    <div class="mut">Usa a transcrição nativa do Teams (ou a de demonstração). Com Graph conectado, baixa a transcrição oficial automaticamente.</div></div>`).join('')
+    || '<p class="mut">Nenhuma reunião ainda. Peça uma no chat.</p>';
+  window.confirmM = async id => { await api(`/api/meetings/${id}/confirm`, {method:'POST'}); loadMeetings(); };
+  window.genReport = async id => {
+    const btn = event.target; btn.textContent = '⏳ Analisando… (IA local pode levar ~30s)';
+    const r = await api(`/api/meetings/${id}/transcript`, {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+    if (r.error) alert(r.error); loadMeetings();
+  };
+  $('#reports').innerHTML = rs.map(r => `<div class="box" style="margin-bottom:10px">
+    <b>${esc(r.title)}</b> <span class="pill">${esc(r.data.engine || '')}</span> <span class="mut">${esc(r.created_at)}</span>
+    <p>${esc(r.summary)}</p>
+    ${r.data.decisoes?.length ? '<b>Decisões:</b><ul class="tight">' + r.data.decisoes.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : ''}
+    ${r.data.acoes?.length ? '<b>Tarefas combinadas:</b><ul class="tight">' + r.data.acoes.map(a => `<li><b>${esc(a.responsavel)}</b> — ${esc(a.tarefa)} ${a.prazo ? '(' + esc(a.prazo) + ')' : ''}</li>`).join('') + '</ul>' : ''}
+    ${r.data.riscos?.length ? '<b>Riscos:</b><ul class="tight">' + r.data.riscos.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : ''}
+    </div>`).join('') || '<p class="mut">Nenhum relatório ainda.</p>';
+}
+async function loadTimeline() {
+  const t = await api('/api/timeline');
+  $('#timeline').innerHTML = t.map(x => `<div><div class="when">${esc(x.ts)} · ${esc(x.kind)}</div><b>${esc(x.title)}</b><div class="mut">${esc(x.detail)}</div></div>`).join('')
+    || '<p class="mut">Nada por aqui ainda.</p>';
+}
+
+loadDashboard(); loadMeetings();
+addMsg('Olá! Sou seu agente local. Posso cruzar seus emails, conversas do Teams e o board do Jira (aba Pendências), marcar reuniões com sua confirmação e gerar relatório das transcrições.\n\nTeste: "preciso de reunião amanhã às 14h com Ana Souza e Bruno Lima, título Revisão do PROJ-101, duração 1h"');
+</script>
+</body>
+</html>
