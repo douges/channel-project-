@@ -3143,6 +3143,312 @@ if ($("#localFileInput")) $("#localFileInput").addEventListener("change", async 
 if ($("#tiktokAccessToken") && $("#tiktokAccessToken").value.trim()) connectTikTok(true);
 if ($("#igUserId") && $("#igUserId").value.trim() && $("#igAccessToken") && $("#igAccessToken").value.trim()) connectInstagram(true);
 
+/* ---------------- Validador de qualidade & probabilidade de aprovação ---------------- */
+const VALIDATOR_TARGETS = [
+  { key: "udemy", label: "Udemy", kind: "course", minH: 720, idealMin: 3, idealMax: 8 },
+  { key: "hotmart", label: "Hotmart", kind: "course", minH: 720, idealMin: 5, idealMax: 12 },
+  { key: "kiwify", label: "Kiwify", kind: "course", minH: 720, idealMin: 4, idealMax: 10 },
+  { key: "teachable", label: "Teachable", kind: "course", minH: 720, idealMin: 4, idealMax: 10 },
+  { key: "youtube", label: "YouTube (longo)", kind: "youtube", minH: 720, idealMin: 8, idealMax: 20 },
+  { key: "shorts", label: "Shorts/TikTok/Reels", kind: "social", minH: 720, idealMin: 0, idealMax: 1 }
+];
+state.validatorResults = null;
+state.validatorPlatform = "udemy";
+
+function collectQualitySignals() {
+  const transcript = $("#transcriptInput") ? $("#transcriptInput").value.trim() : "";
+  const analysis = state.analysis;
+  const duration = effectiveDuration();
+  const words = wordsOf(transcript);
+  const filler = transcript ? countFiller(transcript) : { total: 0 };
+  const sentences = transcript ? splitSentences(transcript) : [];
+  const repetitions = analysis ? analysis.repetitions : (sentences.length ? findRepetitions(sentences) : []);
+  const subsDur = state.subtitles.reduce((a, s) => a + Math.max(0, (s.end || 0) - (s.start || 0)), 0);
+  const firstText = state.subtitles.length
+    ? state.subtitles.slice(0, 2).map((s) => s.text).join(" ")
+    : sentences.slice(0, 2).join(" ");
+  let estBitrateKbps = 0;
+  if (state.videoFile && duration > 0) estBitrateKbps = Math.round((state.videoFile.size * 8) / duration / 1000);
+  return {
+    hasVideo: state.duration > 0,
+    duration, width: state.width || 0, height: state.height || 0,
+    ratio: state.width && state.height ? state.width / state.height : 0,
+    size: state.videoFile ? state.videoFile.size : 0,
+    estBitrateKbps,
+    sourceExt: state.videoFile ? ((state.videoFile.name.split(".").pop() || "").toLowerCase()) : (state._remoteUrl ? "mp4" : ""),
+    title: connectedCourseName(),
+    transcript, words,
+    fillerTotal: filler.total,
+    fillerPct: words ? (filler.total / words) * 100 : 0,
+    repetitions: repetitions.length,
+    rate: analysis ? analysis.rate : (duration && words ? Math.round(words / (duration / 60)) : 0),
+    structure: analysis ? analysis.scores.structure : null,
+    lessonsPlanned: analysis ? analysis.lessons.length : 1,
+    subsCount: state.subtitles.length,
+    subsCoverage: duration ? clamp(subsDur / duration, 0, 1) : 0,
+    firstText,
+    hook: firstText ? hookScore(firstText) : 0,
+    brightness: +rngBrightness.value, contrast: +rngContrast.value, saturation: +rngSaturation.value,
+    volume: +rngVolume.value,
+    normalizeAudio: $("#chkNormalizeAudio") ? $("#chkNormalizeAudio").checked : false,
+    cleanText: stripAccents(transcript + " " + connectedCourseName()).toLowerCase()
+  };
+}
+
+function buildValidatorChecks(target, sig) {
+  const checks = [];
+  const add = (cat, label, status, detail, tip, blocker = false, points = 10) =>
+    checks.push({ cat, label, status, detail, tip, blocker, points });
+  const isSocial = target.kind === "social";
+
+  /* --- Técnico --- */
+  if (!sig.hasVideo) {
+    add("technical", "Vídeo carregado", "fail", "Nenhum vídeo-fonte carregado (só roteiro/metadados).", "Envie um arquivo de vídeo ou baixe o vídeo do link para validar a parte técnica.", true);
+  } else if (isSocial) {
+    if (sig.height >= 1280) add("technical", "Resolução vertical", "pass", `${sig.width}×${sig.height} — padrão 1080×1920 ou superior.`, "");
+    else if (sig.height >= target.minH) add("technical", "Resolução vertical", "warn", `${sig.width}×${sig.height} — abaixo do ideal 1080×1920.`, "Exporte os cortes em 1080×1920 pela aba Shorts & Canal Dark.");
+    else add("technical", "Resolução vertical", "fail", `${sig.width}×${sig.height} está abaixo do mínimo prático (720p).`, "Regrave/exporte em resolução maior; cortes são exportados em 1080×1920.", true);
+  } else {
+    if (sig.height >= 1080) add("technical", "Resolução", "pass", `${sig.width}×${sig.height} (Full HD).`, "");
+    else if (sig.height >= target.minH) add("technical", "Resolução", "pass", `${sig.width}×${sig.height} — atende o mínimo de 720p.`, "1080p é o ideal para a revisão de qualidade.");
+    else add("technical", "Resolução", "fail", `${sig.width}×${sig.height} está abaixo de 720p.`, "Regrave ou exporte em pelo menos 720p (ideal 1080p).", true);
+  }
+
+  if (sig.hasVideo) {
+    if (isSocial) {
+      if (sig.ratio > 0 && sig.ratio < 0.75) add("technical", "Proporção 9:16", "pass", `Proporção vertical (${sig.ratio.toFixed(2)}) — formato aceito.`, "");
+      else add("technical", "Proporção 9:16", "fail", `Proporção atual é horizontal (${sig.width}×${sig.height}).`, "Use o gerador de cortes 9:16 na aba Shorts & Canal Dark.", true);
+    } else {
+      if (sig.ratio >= 1.6 && sig.ratio <= 1.95) add("technical", "Proporção 16:9", "pass", "Proporção widescreen adequada para aulas.", "");
+      else if (sig.ratio < 1) add("technical", "Proporção 16:9", "fail", `Vídeo vertical (${sig.width}×${sig.height}) em plataforma de cursos horizontais.`, "Grave/exporte em 16:9 para aulas.", true);
+      else add("technical", "Proporção 16:9", "warn", `Proporção ${sig.width}×${sig.height} fora do 16:9 ideal.`, "A exportação ajusta com cotas (pad) quando necessário.");
+    }
+    if (sig.sourceExt === "mp4") add("technical", "Formato de arquivo", "pass", "Fonte MP4 — exportação sai em MP4/H.264/AAC.", "");
+    else if (sig.sourceExt) add("technical", "Formato de arquivo", "warn", `Fonte .${sig.sourceExt} — será convertido para MP4/H.264/AAC na exportação.`, "A conversão já está embutida nos botões de exportar.");
+    if (sig.estBitrateKbps) {
+      if (sig.estBitrateKbps >= 1200 && sig.estBitrateKbps <= 20000) add("technical", "Taxa de bits estimada", "pass", `≈ ${(sig.estBitrateKbps / 1000).toFixed(1)} Mbps no arquivo-fonte.`, "");
+      else add("technical", "Taxa de bits estimada", "warn", `≈ ${(sig.estBitrateKbps / 1000).toFixed(1)} Mbps — ${sig.estBitrateKbps < 1200 ? "pode parecer comprimido/pixelado" : "acima do usual, arquivo pesado"}.`, "Exporte pela aba Qualidade (perfil da plataforma).");
+    }
+  }
+
+  if (sig.duration) {
+    if (isSocial) {
+      if (sig.duration <= 60) add("technical", "Duração do corte", "pass", `${fmtTime(sig.duration)} — dentro da faixa de maior retenção (≤60s).`, "");
+      else if (sig.duration <= 180) add("technical", "Duração do corte", "warn", `${fmtTime(sig.duration)} — Shorts aceita até 3 min, mas a retenção cai.`, "Prefira cortes de 30–60s.");
+      else add("technical", "Duração do corte", "fail", `${fmtTime(sig.duration)} é longo para os formatos curtos.`, "Divida usando o gerador de cortes (30/45/60s).");
+    } else if (sig.duration >= target.idealMin * 60 && sig.duration <= target.idealMax * 60) {
+      add("technical", "Duração da aula", "pass", `${fmtTime(sig.duration)} — dentro do ideal de ${target.idealMin}–${target.idealMax} min para ${target.label}.`, "");
+    } else if (sig.duration < target.idealMin * 60) {
+      add("technical", "Duração da aula", "warn", `${fmtTime(sig.duration)} está curta para o ideal (${target.idealMin}–${target.idealMax} min).`, "Aprofunde com exemplo prático ou junte ao tema anterior.");
+    } else {
+      add("technical", "Duração da aula", "warn", `${fmtTime(sig.duration)} passa do ideal (${target.idealMin}–${target.idealMax} min) — aulas longas retêm menos.`, "Divida o conteúdo com a sugestão da aba Análise & Cortes.");
+    }
+  }
+
+  // Áudio/imagem pelos ajustes atuais (proxy — o navegador não mede ruído/luz reais)
+  if (sig.volume >= 80 && sig.volume <= 140 && sig.normalizeAudio) {
+    add("technical", "Áudio (ajustes atuais)", "pass", `Volume ${sig.volume}% com normalização ligada.`, "");
+  } else if (sig.volume >= 50) {
+    add("technical", "Áudio (ajustes atuais)", "warn", `Volume ${sig.volume}%${sig.normalizeAudio ? "" : " e normalização desligada"} — risco de trechos baixos.`, "Ative “Normalizar áudio” e deixe o volume entre 100–120%.");
+  } else {
+    add("technical", "Áudio (ajustes atuais)", "fail", `Volume muito baixo (${sig.volume}%).`, "Aumente para 100–120% ou use o modo “Reforçar voz”.");
+  }
+  if (Math.abs(sig.brightness) > 35 || Math.abs(sig.contrast) > 40 || sig.saturation > 38 || sig.saturation < -35) {
+    add("technical", "Imagem (ajustes atuais)", "warn", `Correção forte aplicada (brilho ${sig.brightness}, contraste ${sig.contrast}, saturação ${sig.saturation}) — pode estourar/pegar mal na revisão.`, "Use um preset (Udemy Profissional/Hotmart) em vez de extremos manuais.");
+  } else {
+    add("technical", "Imagem (ajustes atuais)", "pass", "Correções dentro de faixa segura nesta exportação.", "");
+  }
+
+  /* --- Conteúdo --- */
+  if (sig.subsCount >= 5 && sig.subsCoverage >= 0.6) {
+    add("content", "Legendas", "pass", `${sig.subsCount} faixas cobrindo ≈${Math.round(sig.subsCoverage * 100)}% da duração.`, "");
+  } else if (sig.subsCount > 0) {
+    add("content", "Legendas", "warn", `Só ${sig.subsCount} faixa(s), cobertura ≈${Math.round(sig.subsCoverage * 100)}%.`, "Gere as legendas completas do roteiro na aba Legendas.");
+  } else {
+    add("content", "Legendas", "fail", "Nenhuma legenda carregada.", "Legendas aumentam acessibilidade e a aprovação em revisão de qualidade — gere na aba Legendas.");
+  }
+
+  if (sig.structure === null) {
+    add("content", "Estrutura abertura/meio/fim", "warn", "Sem roteiro para avaliar a estrutura.", "Cole a transcrição na aba Legendas para uma avaliação completa.");
+  } else if (sig.structure >= 75) {
+    add("content", "Estrutura abertura/meio/fim", "pass", `Estrutura estimada em ${sig.structure}% (abertura com objetivo, desenvolvimento e fechamento).`, "");
+  } else if (sig.structure >= 50) {
+    add("content", "Estrutura abertura/meio/fim", "warn", `Estrutura estimada em ${sig.structure}% — começo ou fim fracos.`, "Apresente o objetivo no início e feche com resumo de 20–30s.");
+  } else {
+    add("content", "Estrutura abertura/meio/fim", "fail", `Estrutura estimada em ${sig.structure}% — falta abertura clara e/ou fechamento.`, "Veja as sugestões da aba Análise & Cortes.");
+  }
+
+  if (sig.hook >= 75) add("content", "Gancho inicial", "pass", `Abertura forte (gancho ${sig.hook}/100): “${truncateText(sig.firstText, 80)}”`, "");
+  else if (sig.firstText) add("content", "Gancho inicial", "warn", `Gancho fraco (score ${sig.hook}/100) nos primeiros segundos.`, "Comece com promessa, pergunta ou resultado — nada de “olá pessoal”.");
+  else add("content", "Gancho inicial", "warn", "Sem fala inicial para avaliar.", "Defina a primeira frase já vendendo o resultado da aula.");
+
+  if (sig.words) {
+    if (sig.fillerPct < 2.5) add("content", "Vícios de linguagem", "pass", `${sig.fillerTotal} ocorrências (${sig.fillerPct.toFixed(1)}% das palavras).`, "");
+    else if (sig.fillerPct < 6) add("content", "Vícios de linguagem", "warn", `${sig.fillerTotal} vícios (${sig.fillerPct.toFixed(1)}%) — “então, né, basicamente…”.`, "Corte os vícios na edição (a Análise estima a economia).");
+    else add("content", "Vícios de linguagem", "fail", `${sig.fillerTotal} vícios (${sig.fillerPct.toFixed(1)}%) atrapalham a percepção de qualidade.`, "Regrave os trechos ou corte na edição (aba Análise & Cortes).");
+    if (sig.repetitions === 0) add("content", "Repetições", "pass", "Nenhum trecho repetido detectado no roteiro.", "");
+    else add("content", "Repetições", sig.repetitions > 1 ? "fail" : "warn", `${sig.repetitions} trecho(s) repetido(s) no roteiro.`, "Mantenha só a melhor versão de cada ideia.");
+    if (sig.rate >= 110 && sig.rate <= 175) add("content", "Ritmo de fala", "pass", `${sig.rate} palavras/min — ritmo natural.`, "");
+    else if (sig.rate) add("content", "Ritmo de fala", "warn", `${sig.rate} palavras/min — ${sig.rate > 175 ? "rápido demais" : "lento demais"}.`, "Fale entre ~130–160 palavras/min, com pausas nos pontos-chave.");
+    else add("content", "Ritmo de fala", "warn", "Sem ritmo calculável (sem roteiro/duração).", "");
+    if (sig.words >= (isSocial ? 60 : 200)) add("content", "Conteúdo falado", "pass", `${sig.words.toLocaleString("pt-BR")} palavras de roteiro.`, "");
+    else add("content", "Conteúdo falado", "warn", `Roteiro curto (${sig.words} palavras) para avaliar profundidade.`, "Complete o roteiro ou gere a transcrição das legendas.");
+  } else {
+    add("content", "Conteúdo falado", "warn", "Sem transcrição/roteiro para avaliar conteúdo.", "Cole a transcrição na aba Legendas — ela alimenta metade desta avaliação.");
+  }
+
+  if (!isSocial) {
+    if (sig.lessonsPlanned >= 5) add("content", "Estrutura do curso/aula", "pass", `Distribuição atual sugere ${sig.lessonsPlanned} aulas — bom volume para o curso.`, "");
+    else add("content", "Estrutura do curso/aula", "warn", `Distribuição atual: ${sig.lessonsPlanned} aula(s) neste vídeo.`, "Planeje um curso com 5+ aulas dividindo o conteúdo (aba Análise & Cortes).");
+  }
+
+  /* --- Conformidade --- */
+  const title = sig.title || "";
+  const letters = (title.match(/[A-Za-zÀ-ÿ]/g) || []).length;
+  const uppers = (title.match(/[A-ZÀ-Ý]/g) || []).length;
+  if (!title || title === "Minha Aula") {
+    add("compliance", "Título", "warn", "Título genérico/não definido.", "Use um título claro com palavra-chave do tema (sem promessas milagrosas).");
+  } else if (letters > 10 && uppers / letters > 0.7) {
+    add("compliance", "Título", "warn", `Título em caixa alta (“${truncateText(title, 60)}”).`, "Escreva em caixa normal — tudo maiúsculo parece spam na revisão.");
+  } else if (title.length >= 10 && title.length <= 100) {
+    add("compliance", "Título", "pass", `“${truncateText(title, 70)}” — claro e legível.`, "");
+  } else {
+    add("compliance", "Título", "warn", `Título com ${title.length} caracteres.`, "Busque 10–100 caracteres, direto ao ponto.");
+  }
+
+  const promoTerms = [];
+  ["udemy", "hotmart", "kiwify", "teachable"].forEach((p) => { if (sig.cleanText.includes(p)) promoTerms.push("plataforma concorrente (" + p + ")"); });
+  if (/(https?:\/\/|www\.)/.test(sig.transcript)) promoTerms.push("link/URL na fala");
+  if (/whats?\s?app|telegram|t\.me\//.test(sig.cleanText)) promoTerms.push("contato externo (WhatsApp/Telegram)");
+  if (/[\w.+-]+@[\w-]+\.[\w.]{2,}/.test(sig.transcript)) promoTerms.push("e-mail na fala");
+  if (promoTerms.length) {
+    add("compliance", "Sem promoção externa", "fail", "Detectado na fala: " + Array.from(new Set(promoTerms)).join(", ") + ".", "Remova menções a outras plataformas, links e contatos — principal motivo de reprovação.", true);
+  } else {
+    add("compliance", "Sem promoção externa", "pass", "Nenhuma menção a concorrentes, links ou contatos na fala.", "");
+  }
+
+  const badPromises = ["garantid", "dinheiro facil", "dinheiro fácil", "fique rico", "riqueza rapida", "riqueza rápida", "lucro garantido", "renda garantida", "100% gratuito", "gratis garantido"];
+  const foundBad = badPromises.filter((w) => sig.cleanText.includes(stripAccents(w)));
+  if (foundBad.length) {
+    add("compliance", "Sem promessas enganosas", "fail", "Linguagem de promessa detectada: “" + foundBad.slice(0, 3).join(", ") + "”.", "Evite “garantido/fácil/rico” — marketplaces reprovam promessa de resultado financeiro.", true);
+  } else {
+    add("compliance", "Sem promessas enganosas", "pass", "Nenhuma promessa milagrosa detectada no título/fala.", "");
+  }
+
+  return checks;
+}
+
+function scoreValidatorChecks(checks, sig) {
+  let earned = 0, total = 0;
+  const cats = {};
+  checks.forEach((c) => {
+    total += c.points;
+    const got = c.status === "pass" ? c.points : c.status === "warn" ? c.points * 0.5 : 0;
+    earned += got;
+    cats[c.cat] = cats[c.cat] || { earned: 0, total: 0 };
+    cats[c.cat].earned += got;
+    cats[c.cat].total += c.points;
+  });
+  let prob = total ? Math.round((earned / total) * 100) : 0;
+  const blockers = checks.filter((c) => c.blocker && c.status === "fail");
+  let cap = 100;
+  if (blockers.length === 1) cap = 45;
+  if (blockers.length >= 2) cap = 30;
+  if (!sig.hasVideo) cap = Math.min(cap, 25);
+  prob = Math.min(prob, cap);
+  const verdict = prob >= 85 ? "Alta" : prob >= 65 ? "Média" : prob >= 40 ? "Baixa" : "Muito baixa";
+  return { prob, verdict, blockers, cats };
+}
+
+function validateQuality(announce = true) {
+  const transcript = $("#transcriptInput") ? $("#transcriptInput").value.trim() : "";
+  if (transcript && !state.analysis) runAnalysis(false);
+  const sig = collectQualitySignals();
+  const byPlatform = {};
+  VALIDATOR_TARGETS.forEach((t) => {
+    const checks = buildValidatorChecks(t, sig);
+    const scored = scoreValidatorChecks(checks, sig);
+    byPlatform[t.key] = { target: t, checks, ...scored };
+  });
+  state.validatorResults = { at: new Date().toISOString(), sig: { hasVideo: sig.hasVideo, duration: sig.duration, words: sig.words, subsCount: sig.subsCount }, byPlatform };
+  if (!byPlatform[state.validatorPlatform]) state.validatorPlatform = state.platform && byPlatform[state.platform] ? state.platform : "udemy";
+  renderValidator();
+  const sel = byPlatform[state.validatorPlatform];
+  if (announce && sel) {
+    toast(`🛡️ ${sel.target.label}: ${sel.prob}% de probabilidade estimada de aprovação${sel.blockers.length ? " — " + sel.blockers.length + " bloqueador(es)!" : ""}`);
+  }
+  return state.validatorResults;
+}
+
+function validatorProbColor(p) { return p >= 85 ? "var(--green)" : p >= 65 ? "var(--blue)" : p >= 40 ? "var(--amber)" : "var(--red)"; }
+function renderValidator() {
+  const summary = $("#validatorSummary"), detail = $("#validatorDetail"), meta = $("#validatorMeta");
+  const res = state.validatorResults;
+  if (!summary || !detail || !res) return;
+  if (meta) meta.textContent = "Validado em " + new Date(res.at).toLocaleTimeString("pt-BR") + " · " + (res.sig.hasVideo ? fmtTime(res.sig.duration) + " de vídeo" : "sem vídeo carregado") + " · " + res.sig.words + " palavras · " + res.sig.subsCount + " legendas";
+  summary.innerHTML = VALIDATOR_TARGETS.map((t) => {
+    const r = res.byPlatform[t.key];
+    return `<button type="button" class="validator-card ${state.validatorPlatform === t.key ? "selected" : ""}" data-validator-platform="${t.key}">
+      <span class="v-name">${escapeHtml(t.label)}</span>
+      <span class="v-prob" style="color:${validatorProbColor(r.prob)}">${r.prob}%</span>
+      <span class="v-verdict" style="color:${validatorProbColor(r.prob)}">aprovação ${r.verdict.toLowerCase()}</span>
+      <span class="v-blockers">${r.blockers.length ? "⛔ " + r.blockers.length + " bloqueador(es)" : "sem bloqueadores"}</span>
+    </button>`;
+  }).join("");
+  const sel = res.byPlatform[state.validatorPlatform];
+  if (!sel) { detail.innerHTML = ""; return; }
+  const catNames = { technical: "🎞️ Técnico (vídeo/áudio/formato)", content: "📚 Conteúdo (aula/roteiro)", compliance: "⚖️ Conformidade (políticas)" };
+  let html = `<div class="validator-detail">
+    <h4>${escapeHtml(sel.target.label)} — probabilidade estimada: <span style="color:${validatorProbColor(sel.prob)}">${sel.prob}% (${sel.verdict})</span></h4>`;
+  if (sel.blockers.length) {
+    html += `<p class="hint" style="color:var(--red)">⛔ Bloqueadores (corrija primeiro): ${sel.blockers.map((b) => escapeHtml(b.label)).join(" · ")}</p>`;
+  }
+  ["technical", "content", "compliance"].forEach((cat) => {
+    const catChecks = sel.checks.filter((c) => c.cat === cat);
+    if (!catChecks.length) return;
+    const catScore = sel.cats[cat] ? Math.round((sel.cats[cat].earned / sel.cats[cat].total) * 100) : 0;
+    html += `<div class="v-cat">${catNames[cat]} — ${catScore}%</div>`;
+    html += catChecks.map((c) => `
+      <div class="check-row st-${c.status}">
+        <span class="c-icon">${c.status === "pass" ? "✅" : c.status === "warn" ? "⚠️" : "❌"}</span>
+        <div><strong>${escapeHtml(c.label)}${c.blocker && c.status === "fail" ? " ⛔ bloqueador" : ""}</strong>
+        <p>${escapeHtml(c.detail)}</p>
+        ${c.tip && c.status !== "pass" ? `<p class="c-tip">💡 ${escapeHtml(c.tip)}</p>` : ""}</div>
+      </div>`).join("");
+  });
+  html += `</div>`;
+  detail.innerHTML = html;
+  const dl = $("#btnDownloadValidator");
+  if (dl) dl.disabled = false;
+}
+function validatorReportText() {
+  const res = state.validatorResults;
+  if (!res) return "";
+  let txt = `GRAPHOCLIP — VALIDADOR DE QUALIDADE E APROVAÇÃO\n${"=".repeat(52)}\nGerado em: ${new Date(res.at).toLocaleString("pt-BR")}\nSinais: ${res.sig.hasVideo ? fmtTime(res.sig.duration) + " de vídeo" : "sem vídeo"} · ${res.sig.words} palavras · ${res.sig.subsCount} legendas\n\n`;
+  VALIDATOR_TARGETS.forEach((t) => {
+    const r = res.byPlatform[t.key];
+    txt += `${t.label.toUpperCase()} — ${r.prob}% (${r.verdict})${r.blockers.length ? " · bloqueadores: " + r.blockers.map((b) => b.label).join(", ") : ""}\n`;
+    r.checks.forEach((c) => {
+      txt += `  [${c.status === "pass" ? "OK" : c.status === "warn" ? "AJUSTAR" : "FALHA"}] ${c.label}${c.blocker && c.status === "fail" ? " (BLOQUEADOR)" : ""} — ${c.detail}${c.tip && c.status !== "pass" ? "\n        💡 " + c.tip : ""}\n`;
+    });
+    txt += "\n";
+  });
+  txt += "Estimativa heurística sobre critérios públicos; a aprovação final depende da revisão de cada plataforma.\n";
+  return txt;
+}
+if ($("#btnRunValidator")) $("#btnRunValidator").addEventListener("click", () => validateQuality(true));
+if ($("#validatorSummary")) $("#validatorSummary").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-validator-platform]");
+  if (!btn) return;
+  state.validatorPlatform = btn.dataset.validatorPlatform;
+  renderValidator();
+});
+if ($("#btnDownloadValidator")) $("#btnDownloadValidator").addEventListener("click", () => {
+  if (!state.validatorResults) { toast("Rode o validador primeiro.", true); return; }
+  downloadText(validatorReportText(), "validacao-graphoclip.txt");
+  toast("🛡️ Relatório do validador baixado com as notas de todas as plataformas.");
+});
+
 /* ---------------- Inicialização ---------------- */
 (function init() {
   renderSpecs();

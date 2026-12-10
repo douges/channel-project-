@@ -683,6 +683,19 @@
         <h3 class="section-subtitle">🎞️ Formato exato de saída por plataforma</h3>
         <div id="formatMatrix"></div>
 
+        <h3 class="section-subtitle">🛡️ Validador de qualidade e probabilidade de aprovação</h3>
+        <p class="hint">Avalia seu vídeo, legendas, roteiro, título e ajustes contra os critérios públicos de qualidade e políticas da **Udemy, Hotmart, Kiwify, Teachable, YouTube e Shorts/TikTok/Reels** — e estima a probabilidade de aprovação de cada uma, mostrando o que corrigir primeiro.</p>
+        <div class="row-actions" style="margin-top:10px">
+          <button id="btnRunValidator" class="btn btn-primary" type="button">🛡️ Validar qualidade agora</button>
+          <button id="btnDownloadValidator" class="btn btn-ghost" type="button" disabled>⬇ Relatório do validador (.txt)</button>
+          <span id="validatorMeta" class="hint-inline"></span>
+        </div>
+        <div id="validatorSummary" class="validator-grid">
+          <div class="empty-state">Nenhuma validação ainda.<br>Carregue um vídeo (ou a aula de demonstração), gere as legendas e clique em <strong>“Validar qualidade agora”</strong>.</div>
+        </div>
+        <div id="validatorDetail"></div>
+        <p class="hint">Estimativa heurística sobre critérios públicos — a aprovação final depende da revisão de cada plataforma e das políticas vigentes.</p>
+
         <h3 class="section-subtitle">✅ Checklist da aula</h3>
         <ul id="exportChecklist" class="export-checklist"></ul>
 
