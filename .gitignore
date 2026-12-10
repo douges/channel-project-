@@ -1,0 +1,16 @@
+# Downloaded videos / subtitles from YouTube import (local only)
+server/files/*
+!server/files/.gitkeep
+
+# Portable FFmpeg downloaded on first use by server/server.py
+server/bin/
+
+# Python
+__pycache__/
+*.pyc
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

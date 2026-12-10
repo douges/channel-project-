@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CourseStudio — Conversor de Vídeos para Cursos</title>
+<meta name="description" content="Converta vídeos brutos em aulas prontas para Udemy, Hotmart e similares: legendas automáticas, melhoria de qualidade, análise de cortes e distribuição do conteúdo.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-logo">▶</div>
+    <div>
+      <strong>CourseStudio</strong>
+      <span>Conversor para Cursos Online</span>
+    </div>
+  </div>
+
+  <nav class="platform-pills" aria-label="Plataforma de destino">
+    <button class="pill active" data-platform="udemy">Udemy</button>
+    <button class="pill" data-platform="hotmart">Hotmart</button>
+    <button class="pill" data-platform="kiwify">Kiwify</button>
+    <button class="pill" data-platform="teachable">Teachable</button>
+    <button class="pill" data-platform="generic">Outra / Genérica</button>
+  </nav>
+
+  <button id="connectionBadge" class="connection-badge" type="button">
+    <span class="dot dot-off" id="connectionDot"></span>
+    <span id="connectionLabel">Não conectado</span>
+  </button>
+</header>
+
+<main class="container">
+
+  <!-- HERO -->
+  <section class="hero">
+    <div>
+      <span class="eyebrow">✦ DA GRAVAÇÃO BRUTA À AULA PUBLICADA</span>
+      <h1>De vídeo bruto a <span class="grad-text">aula pronta para vender.</span></h1>
+      <p>Envie seu vídeo, gere legendas automáticas, melhore brilho, cor e áudio, descubra onde cortar para deixar a aula mais curta e enxuta — e receba a estrutura ideal, já dividida em aulas, para Udemy, Hotmart e similares.</p>
+      <div class="hero-actions">
+        <a href="#studio" class="btn btn-primary">Começar agora ↓</a>
+        <button id="btnLoadDemoTop" class="btn btn-ghost" type="button">Ver demonstração com aula de exemplo</button>
+      </div>
+    </div>
+    <div class="hero-checklist card">
+      <h3>O que o sistema faz por você</h3>
+      <ul class="check-list">
+        <li><span>🎬</span> Melhora qualidade de imagem e áudio</li>
+        <li><span>💬</span> Cria legendas .SRT / .VTT automaticamente</li>
+        <li><span>✂️</span> Sugere cortes e uma versão mais curta</li>
+        <li><span>🧩</span> Divide vídeos longos em aulas equilibradas</li>
+        <li><span>🔗</span> Conecta com a página do seu curso</li>
+        <li><span>📱</span> Gera cortes verticais p/ TikTok, Reels e Shorts</li>
+        <li><span>🌑</span> Monta seu canal dark no YouTube p/ monetizar</li>
+        <li><span>📤</span> Exporta o pacote pronto para publicar</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- STUDIO -->
+  <section id="studio" class="studio-grid">
+
+    <!-- COLUNA ESQUERDA: VÍDEO -->
+    <div class="left-col">
+      <div class="card">
+        <div class="card-head">
+          <h2>1 · Seu vídeo</h2>
+          <span id="videoStatus" class="status-chip">Nenhum vídeo carregado</span>
+        </div>
+
+        <div id="dropzone" class="dropzone" tabindex="0">
+          <div class="dz-icon">🎥</div>
+          <p><strong>Arraste seu vídeo aqui</strong><br>ou clique para selecionar</p>
+          <small>MP4, MOV, WEBM · direto do computador, nada é enviado para servidor</small>
+          <input type="file" id="fileInput" accept="video/*,.srt,.vtt" hidden>
+        </div>
+
+        <div class="demo-row">
+          <button id="btnSampleVideo" class="btn btn-small btn-ghost" type="button">▶ Usar vídeo de exemplo</button>
+          <button id="btnLoadDemo" class="btn btn-small btn-ghost" type="button">✨ Aula de demonstração completa</button>
+        </div>
+
+        <div class="yt-import-box">
+          <label for="ytUrlInput">📺 Criar a partir de um link do YouTube</label>
+          <div class="yt-import-row">
+            <input type="url" id="ytUrlInput" placeholder="Cole o link: youtube.com/watch?v=... , youtu.be/... ou /shorts/...">
+            <button id="btnImportYt" class="btn btn-primary btn-small" type="button">📥 Importar roteiro</button>
+          </div>
+          <div class="row-actions" style="margin-top:8px">
+            <button id="btnDownloadYt" class="btn btn-ghost btn-small" type="button">🎬 Baixar vídeo (servidor local) p/ editar</button>
+          </div>
+          <p class="hint" id="ytImportStatus">Sem servidor: importa título e legendas (quando o vídeo tem) e mostra o player do YouTube para assistir. Com o servidor local opcional (`python server/server.py` + `pip install yt-dlp`): baixa o vídeo e as legendas automáticas para editar, cortar e exportar em MP4 aqui dentro. Use apenas vídeos seus ou licenciados.</p>
+        </div>
+
+        <div class="player-wrap" id="playerWrap">
+          <video id="videoEl" controls playsinline preload="metadata"></video>
+          <div id="ytPlayerWrap" hidden>
+            <iframe id="ytIframe" title="Vídeo do YouTube importado" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+          </div>
+          <div id="subtitleOverlay" class="subtitle-overlay" hidden></div>
+          <div id="emptyPlayer" class="empty-player">
+            <span>▶</span>
+            <p>A prévia do seu vídeo aparecerá aqui</p>
+          </div>
+        </div>
+
+        <div class="timeline-block">
+          <div class="timeline-head">
+            <span>Linha do tempo</span>
+            <span id="timelineHint">Envie um vídeo para ver a distribuição sugerida</span>
+          </div>
+          <div id="timelineBar" class="timeline-bar">
+            <div class="timeline-empty">— — —</div>
+          </div>
+          <div id="timelineLegend" class="timeline-legend"></div>
+        </div>
+
+        <div class="meta-grid">
+          <div class="meta-item"><label>Duração</label><strong id="metaDuration">--:--</strong></div>
+          <div class="meta-item"><label>Resolução</label><strong id="metaResolution">—</strong></div>
+          <div class="meta-item"><label>Tamanho</label><strong id="metaSize">—</strong></div>
+          <div class="meta-item"><label>Formato</label><strong id="metaFormat">—</strong></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Qualidade rápida</h2>
+          <label class="switch-label"><input type="checkbox" id="togglePreviewFilter" checked> Pré-visualizar</label>
+        </div>
+        <div class="sliders">
+          <div class="slider-row">
+            <label>☀️ Brilho <span id="valBrightness">0</span></label>
+            <input type="range" id="rngBrightness" min="-50" max="50" value="0">
+          </div>
+          <div class="slider-row">
+            <label>◐ Contraste <span id="valContrast">0</span></label>
+            <input type="range" id="rngContrast" min="-50" max="60" value="0">
+          </div>
+          <div class="slider-row">
+            <label>🌈 Saturação <span id="valSaturation">0</span></label>
+            <input type="range" id="rngSaturation" min="-50" max="60" value="0">
+          </div>
+          <div class="slider-row">
+            <label>🔊 Áudio <span id="valVolume">100%</span></label>
+            <input type="range" id="rngVolume" min="0" max="200" value="100">
+          </div>
+        </div>
+        <div class="preset-row">
+          <button class="preset-btn" data-preset="original" type="button">Original</button>
+          <button class="preset-btn" data-preset="professional" type="button">Udemy Profissional</button>
+          <button class="preset-btn" data-preset="vibrant" type="button">Hotmart Vibrante</button>
+          <button class="preset-btn" data-preset="classroom" type="button">Aula / Tela Clara</button>
+          <button class="preset-btn" data-preset="soft" type="button">Suave p/ Lives</button>
+        </div>
+        <p class="hint">Os ajustes são aplicados na prévia em tempo real e entram no vídeo exportado na aba <strong>Exportar</strong>.</p>
+      </div>
+    </div>
+
+    <!-- COLUNA DIREITA: ABAS -->
+    <div class="right-col">
+      <div class="tabs-nav" role="tablist">
+        <button class="tab-btn active" data-tab="quality" type="button">🎨 Qualidade</button>
+        <button class="tab-btn" data-tab="subtitles" type="button">💬 Legendas</button>
+        <button class="tab-btn" data-tab="analysis" type="button">✂️ Análise &amp; Cortes</button>
+        <button class="tab-btn" data-tab="connection" type="button">🔗 Conectar Curso</button>
+        <button class="tab-btn" data-tab="social" type="button">📱 Shorts &amp; Canal Dark</button>
+        <button class="tab-btn" data-tab="export" type="button">📤 Exportar</button>
+      </div>
+
+      <!-- QUALIDADE -->
+      <section class="tab-panel active card" id="panel-quality">
+        <h2>Melhorar qualidade do vídeo</h2>
+        <p class="panel-desc">Ajuste imagem e som para os padrões que as plataformas esperam. Nada de vídeo escuro, estourado ou com áudio baixo.</p>
+
+        <div class="spec-card" id="platformSpecQuality"></div>
+        <div class="spec-card" id="outputProfileQuality"></div>
+
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="selTargetRes">Resolução de exportação</label>
+            <select id="selTargetRes">
+              <option value="720">720p HD — envia rápido</option>
+              <option value="1080" selected>1080p Full HD — recomendado</option>
+              <option value="original">Original do vídeo</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="selAudioMode">Áudio</label>
+            <select id="selAudioMode">
+              <option value="normalize">Normalizar volume (médio ideal)</option>
+              <option value="quiet">Suavizar — para gravações barulhentas</option>
+              <option value="loud">Reforçar voz — microfone baixo</option>
+              <option value="original">Manter original</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="toggle-list">
+          <label class="toggle-row"><input type="checkbox" id="chkSharpen" checked><span><strong>Realce de nitidez</strong><small>Deixa texto de tela e slides mais legíveis</small></span></label>
+          <label class="toggle-row"><input type="checkbox" id="chkDenoise" checked><span><strong>Redução de ruído</strong><small>Suaviza granulado de vídeos gravados com pouca luz</small></span></label>
+          <label class="toggle-row"><input type="checkbox" id="chkStabilize"><span><strong>Correção de tremida</strong><small>Melhor para vídeos gravados à mão</small></span></label>
+          <label class="toggle-row"><input type="checkbox" id="chkNormalizeAudio" checked><span><strong>Normalizar áudio</strong><small>Evita trechos inaudíveis e picos altos</small></span></label>
+        </div>
+
+        <div class="quality-score">
+          <div>
+            <label>Qualidade estimada da aula</label>
+            <div class="score-bar"><div id="qualityScoreBar" class="score-fill" style="width:35%"></div></div>
+          </div>
+          <strong id="qualityScoreText">35%</strong>
+        </div>
+        <ul id="qualityTips" class="tips-list"></ul>
+
+        <div class="panel-actions">
+          <button id="btnExportVideoTop" class="btn btn-primary" type="button">🎬 Exportar vídeo melhorado</button>
+          <span class="hint-inline">Converte direto do arquivo para o MP4/H.264/AAC da plataforma selecionada (a 1ª conversão baixa o conversor; depois fica em cache no navegador).</span>
+        </div>
+        <div id="exportVideoProgress" class="progress-wrap" hidden>
+          <div class="progress-bar"><div id="exportVideoBar"></div></div>
+          <span id="exportVideoLabel">Exportando… 0%</span>
+        </div>
+      </section>
+
+      <!-- LEGENDAS -->
+      <section class="tab-panel card" id="panel-subtitles">
+        <h2>Legendas automáticas</h2>
+        <p class="panel-desc">Cole o roteiro da aula, envie um arquivo .srt/.vtt pronto, ou transcreva falando. O sistema distribui as frases no tempo do vídeo e gera o arquivo nas plataformas.</p>
+
+        <div class="sub-mode-box">
+          <label for="transcriptInput">📝 Roteiro / transcrição da aula</label>
+          <textarea id="transcriptInput" rows="7" placeholder="Cole aqui o texto que você falou no vídeo. Exemplo: Olá! Hoje vamos aprender a criar sua primeira planilha…"></textarea>
+          <div class="row-actions">
+            <button id="btnGenerateSubs" class="btn btn-primary btn-small" type="button">✨ Gerar legendas do roteiro</button>
+            <button id="btnLoadDemoTranscript" class="btn btn-ghost btn-small" type="button">Carregar roteiro de exemplo</button>
+            <button id="btnMicSubs" class="btn btn-ghost btn-small" type="button">🎤 Transcrever ao vivo</button>
+          </div>
+          <small class="hint">🎤 Transcrição ao vivo usa o microfone e funciona melhor no Chrome/Edge: toque play no vídeo e fale junto / aproxime o microfone da caixa de som.</small>
+          <div id="micStatus" class="mic-status" hidden></div>
+        </div>
+
+        <div class="sub-toolbar">
+          <strong id="subsCount">0 legendas</strong>
+          <div class="row-actions">
+            <button id="btnAddSub" class="btn btn-ghost btn-small" type="button">+ Adicionar legenda</button>
+            <button id="btnToggleOverlay" class="btn btn-ghost btn-small" type="button">👁️ Legenda sobre o vídeo</button>
+            <button id="btnDownloadSrt" class="btn btn-ghost btn-small" type="button">⬇ .SRT</button>
+            <button id="btnDownloadVtt" class="btn btn-ghost btn-small" type="button">⬇ .VTT</button>
+          </div>
+        </div>
+
+        <div class="sub-drop-row">
+          <label class="btn btn-ghost btn-small file-label" for="subsFileInput">📂 Enviar arquivo .srt / .vtt existente</label>
+          <input type="file" id="subsFileInput" accept=".srt,.vtt,text/vtt" hidden>
+          <span id="subsFileName" class="hint">ou gere automaticamente a partir do roteiro acima</span>
+        </div>
+
+        <div id="subsList" class="subs-list">
+          <div class="empty-state">Nenhuma legenda ainda.<br>Cole o roteiro acima e clique em <strong>“Gerar legendas do roteiro”</strong>.</div>
+        </div>
+      </section>
+
+      <!-- ANÁLISE -->
+      <section class="tab-panel card" id="panel-analysis">
+        <h2>Análise inteligente: deixe a aula mais curta e melhor distribuída</h2>
+        <p class="panel-desc">O sistema lê seu roteiro, mede ritmo, vícios de linguagem e repetições, e propõe cortes + uma nova divisão em aulas para reter mais alunos.</p>
+
+        <div class="scores-grid">
+          <div class="score-card">
+            <label>Retenção estimada</label>
+            <strong id="scoreRetention">—</strong>
+            <div class="score-bar"><div id="barRetention" class="score-fill fill-blue" style="width:0%"></div></div>
+            <small id="scoreRetentionHint">Envie um vídeo ou roteiro</small>
+          </div>
+          <div class="score-card">
+            <label>Clareza da fala</label>
+            <strong id="scoreClarity">—</strong>
+            <div class="score-bar"><div id="barClarity" class="score-fill fill-green" style="width:0%"></div></div>
+            <small id="scoreClarityHint">Baseado em vícios e repetições</small>
+          </div>
+          <div class="score-card">
+            <label>Estrutura da aula</label>
+            <strong id="scoreStructure">—</strong>
+            <div class="score-bar"><div id="barStructure" class="score-fill fill-violet" style="width:0%"></div></div>
+            <small id="scoreStructureHint">Introdução · desenvolvimento · fechamento</small>
+          </div>
+        </div>
+
+        <div class="analysis-meta" id="analysisMeta">
+          <div class="meta-item"><label>Palavras</label><strong id="anaWords">—</strong></div>
+          <div class="meta-item"><label>Ritmo (palv/min)</label><strong id="anaRate">—</strong></div>
+          <div class="meta-item"><label>Duração ideal p/ tema</label><strong id="anaIdeal">—</strong></div>
+          <div class="meta-item"><label>Nova duração sugerida</label><strong id="anaNewDuration">—</strong></div>
+        </div>
+
+        <h3 class="section-subtitle">✂️ Cortes sugeridos <span id="cutsSaving" class="saving-badge"></span></h3>
+        <div id="cutsList" class="cuts-list">
+          <div class="empty-state">Envie um vídeo e/ou cole o roteiro na aba <strong>Legendas</strong> e clique em “Gerar legendas” para receber sugestões de corte.</div>
+        </div>
+
+        <h3 class="section-subtitle">🧩 Melhor distribuição do conteúdo</h3>
+        <p class="hint" id="distributionHint">Vídeos longos retêm menos. Abaixo, a divisão ideal em aulas curtas para a plataforma selecionada, com títulos gerados a partir dos temas do seu roteiro.</p>
+        <div id="lessonsList" class="lessons-list"></div>
+        <div class="row-actions">
+          <button id="btnCopyStructure" class="btn btn-ghost btn-small" type="button">📋 Copiar estrutura do curso</button>
+          <button id="btnAnalyze" class="btn btn-primary btn-small" type="button">🔄 Analisar novamente</button>
+        </div>
+
+        <h3 class="section-subtitle">🔑 Temas detectados no conteúdo</h3>
+        <div id="keywordsWrap" class="keywords-wrap"><span class="hint">Os temas aparecerão aqui após a análise.</span></div>
+
+        <div class="verdict-box" id="verdictBox" hidden>
+          <strong>💡 Veredito do CourseStudio</strong>
+          <p id="verdictText"></p>
+        </div>
+      </section>
+
+      <!-- CONEXÃO -->
+      <section class="tab-panel card" id="panel-connection">
+        <h2>🔗 Conectar com a página do curso</h2>
+        <p class="panel-desc">Conecte sua conta para importar a estrutura do curso e publicar o pacote (vídeo + legenda + títulos das aulas) direto na plataforma.</p>
+
+        <div class="connection-status-card" id="connectionStatusCard">
+          <div class="cs-icon" id="csIcon">🔌</div>
+          <div>
+            <strong id="csTitle">Nenhuma plataforma conectada</strong>
+            <p id="csText">Preencha os dados ao lado e teste a conexão. Suas credenciais ficam apenas neste navegador (localStorage) — nada sai da sua máquina nesta versão.</p>
+          </div>
+        </div>
+
+        <form id="connectionForm" class="form-grid">
+          <div class="form-field">
+            <label for="connPlatform">Plataforma</label>
+            <select id="connPlatform">
+              <option value="udemy">Udemy (Instrutor)</option>
+              <option value="hotmart">Hotmart / Sparkle</option>
+              <option value="kiwify">Kiwify</option>
+              <option value="teachable">Teachable</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="connCourseName">Nome do curso</label>
+            <input type="text" id="connCourseName" placeholder="Ex.: Excel do Zero ao Pro">
+          </div>
+          <div class="form-field full">
+            <label for="connCourseUrl">URL da página do curso / aula</label>
+            <input type="url" id="connCourseUrl" placeholder="https://www.udemy.com/course/seu-curso/  ou  https://app.hotmart.com/...">
+          </div>
+          <div class="form-field full">
+            <label for="connToken">Token / Chave de API <small class="hint">(opcional nesta versão — permite simular a conexão)</small></label>
+            <input type="password" id="connToken" placeholder="Cole aqui o token gerado nas configurações da plataforma">
+          </div>
+          <div class="form-field full">
+            <label for="connWebhook">Webhook de publicação (opcional)</label>
+            <input type="url" id="connWebhook" placeholder="https://seu-sistema.com/webhooks/course-studio">
+          </div>
+        </form>
+
+        <div class="row-actions">
+          <button id="btnTestConnection" class="btn btn-primary" type="button">🔗 Testar conexão</button>
+          <button id="btnSyncCourse" class="btn btn-ghost" type="button" disabled>⬇ Importar estrutura do curso</button>
+          <button id="btnDisconnect" class="btn btn-ghost btn-danger" type="button" hidden>Desconectar</button>
+        </div>
+        <div id="connLog" class="conn-log" hidden></div>
+
+        <div id="syncedCourse" hidden>
+          <h3 class="section-subtitle">📚 Estrutura importada / sincronizada</h3>
+          <div id="syncedLessons" class="synced-lessons"></div>
+        </div>
+
+        <div class="api-note">
+          <strong>ℹ️ Como funciona na versão conectada real</strong>
+          <p>Udemy e Hotmart não liberam publicação automática de vídeo para qualquer conta — a publicação oficial é feita pelo painel do instrutor (upload manual ou via API parceira). Por isso este Studio prepara <strong>o pacote completo</strong> (vídeo melhorado + legenda + manifesto com títulos e ordem das aulas) e, com token/webhook da sua plataforma, dispara a publicação para o seu sistema. Cole o token para testar o fluxo completo de conexão.</p>
+        </div>
+      </section>
+
+      <!-- SOCIAL & CANAL DARK -->
+      <section class="tab-panel card" id="panel-social">
+        <h2>📱 Cortes para TikTok, Instagram e YouTube Shorts</h2>
+        <p class="panel-desc">Transforme seu vídeo (ou roteiro) em vários cortes verticais prontos para viralizar — com gancho, título, legenda, hashtags e texto de capa. Depois, use os mesmos cortes para alimentar um <strong>canal dark (sem aparecer)</strong> no YouTube.</p>
+
+        <div class="social-specs">
+          <div class="social-spec">
+            <span class="ss-icon">🎵</span>
+            <strong>TikTok</strong>
+            <small>9:16 vertical · ideal 21–60s<br>Legenda grande no centro<br>Gancho nos 2 primeiros segundos</small>
+          </div>
+          <div class="social-spec">
+            <span class="ss-icon">📸</span>
+            <strong>Instagram Reels</strong>
+            <small>9:16 vertical · ideal 15–60s<br>Texto longe das bordas<br>Capa forte + CTA nos comentários</small>
+          </div>
+          <div class="social-spec">
+            <span class="ss-icon">▶️</span>
+            <strong>YouTube Shorts</strong>
+            <small>9:16 vertical · até 60s p/ viralizar<br>Ideal p/ canal dark e Shorts<br>Loop no final aumenta retenção</small>
+          </div>
+        </div>
+
+        <div class="publish-box" style="margin-bottom:6px">
+          <div>
+            <strong>🚀 Publicação automática — envie direto, sem baixar e subir na mão</strong>
+            <p class="hint">Conecte a plataforma uma vez. A partir daí, cada <strong>vídeo</strong> (aba Exportar/Qualidade) e cada <strong>corte</strong> é convertido para o formato aceito e <strong>enviado direto</strong> para a sua conta, com título, descrição e hashtags automáticos.</p>
+          </div>
+        </div>
+
+        <div class="form-grid" style="margin-top:14px">
+          <div class="form-field">
+            <label for="selAutoPlatform">Enviar para</label>
+            <select id="selAutoPlatform">
+              <option value="youtube">▶️ YouTube (vídeos e Shorts)</option>
+              <option value="tiktok">🎵 TikTok</option>
+              <option value="instagram">📸 Instagram Reels</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label>Comportamento ao exportar</label>
+            <label class="toggle-row" style="padding:9px 12px"><input type="checkbox" id="chkAutoSend" checked><span><strong>Enviar automaticamente após converter</strong></span></label>
+            <label class="toggle-row" style="padding:9px 12px;margin-top:8px"><input type="checkbox" id="chkKeepCopy" checked><span><strong>Manter cópia local (download) também</strong></span></label>
+          </div>
+        </div>
+
+        <div id="ytConnBox" class="conn-platform-box">
+          <div class="form-grid" style="margin-bottom:10px">
+            <div class="form-field full">
+              <label for="ytClientId">ID do cliente OAuth do Google (YouTube Data API)</label>
+              <input type="text" id="ytClientId" placeholder="Ex.: 123456789012-abcdefghijklmnopqrstuvwxyz123456.apps.googleusercontent.com">
+              <small class="hint">Como obter (5 min, grátis): Google Cloud Console → APIs e Serviços → Credenciais → Criar ID do cliente OAuth → Aplicativo Web → em “Origens JavaScript autorizadas” adicione a origem desta página (ex.: <code>http://127.0.0.1:8766</code> ou <code>http://localhost:8000</code>). Ative também a <strong>YouTube Data API v3</strong> em APIs e Serviços → Biblioteca.</small>
+            </div>
+            <div class="form-field">
+              <label for="selYtPrivacy">Privacidade do envio</label>
+              <select id="selYtPrivacy">
+                <option value="public" selected>Público</option>
+                <option value="unlisted">Não listado</option>
+                <option value="private">Privado</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Conexão</label>
+              <button id="btnConnectYouTube" class="btn btn-primary btn-small" type="button" style="width:100%">🔗 Conectar minha conta do YouTube</button>
+              <small class="hint" id="ytStatus">Não conectado. O login é feito na conta Google (janela oficial) — a senha nunca passa por este sistema.</small>
+            </div>
+          </div>
+        </div>
+
+        <div id="tiktokConnBox" class="conn-platform-box" hidden>
+          <div class="form-grid" style="margin-bottom:10px">
+            <div class="form-field full">
+              <label for="tiktokAccessToken">Access Token do TikTok (Content Posting API)</label>
+              <input type="password" id="tiktokAccessToken" placeholder="Cole o access_token gerado no seu app do TikTok for Developers">
+              <small class="hint">Requer app aprovado em developers.tiktok.com com os escopos <code>video.publish</code> e <code>user.info.basic</code>. Apps não auditados só conseguem postar como <strong>privado</strong> — por isso o padrão abaixo é SELF_ONLY.</small>
+            </div>
+            <div class="form-field">
+              <label for="selTiktokPrivacy">Privacidade do envio</label>
+              <select id="selTiktokPrivacy">
+                <option value="SELF_ONLY" selected>Privado (só eu) — padrão p/ app não auditado</option>
+                <option value="PUBLIC_TO_EVERYONE">Público</option>
+                <option value="FOLLOWER_OF_CREATOR">Seguidores</option>
+                <option value="MUTUAL_FOLLOW_FRIENDS">Amigos em comum</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Conexão</label>
+              <button id="btnConnectTikTok" class="btn btn-primary btn-small" type="button" style="width:100%">🔗 Testar token do TikTok</button>
+              <small class="hint" id="tiktokStatus">Não conectado.</small>
+            </div>
+          </div>
+        </div>
+
+        <div id="igConnBox" class="conn-platform-box" hidden>
+          <div class="form-grid" style="margin-bottom:10px">
+            <div class="form-field">
+              <label for="igUserId">ID da conta do Instagram (Business/Creator)</label>
+              <input type="text" id="igUserId" placeholder="Ex.: 17841400008460056">
+            </div>
+            <div class="form-field">
+              <label for="igApiVersion">Versão da Graph API</label>
+              <select id="selIgApiVersion">
+                <option value="v21.0" selected>v21.0</option>
+                <option value="v22.0">v22.0</option>
+                <option value="v20.0">v20.0</option>
+              </select>
+            </div>
+            <div class="form-field full">
+              <label for="igAccessToken">Access Token da Graph API (instagram_content_publish)</label>
+              <input type="password" id="igAccessToken" placeholder="Cole o token de acesso de longa duração">
+            </div>
+            <div class="form-field full">
+              <label for="igPublicUrl">URL pública do MP4 (Instagram não aceita upload direto de arquivo)</label>
+              <input type="url" id="igPublicUrl" placeholder="https://.../corte-1-1080x1920.mp4 — hospede o MP4 exportado (Drive público, Dropbox, seu servidor) e cole o link aqui">
+              <small class="hint">Limitação oficial do Instagram: o Reels é criado a partir de uma <strong>URL pública de vídeo</strong>. Os outros destinos (abaixo) recebem o arquivo direto.</small>
+            </div>
+            <div class="form-field full">
+              <label>Conexão</label>
+              <button id="btnConnectInstagram" class="btn btn-primary btn-small" type="button">🔗 Testar conexão do Instagram</button>
+              <small class="hint" id="igStatus">Não conectado. Requer conta Business/Creator ligada a uma Página do Facebook.</small>
+            </div>
+          </div>
+        </div>
+
+        <div id="autoPublishProgress" class="progress-wrap" hidden>
+          <div class="progress-bar"><div id="autoPublishBar"></div></div>
+          <span id="autoPublishLabel">Enviando…</span>
+        </div>
+        <div id="autoPublishLog" class="conn-log" hidden></div>
+
+        <hr class="panel-divider">
+
+        <h3 class="section-subtitle">✂️ Gerador de cortes virais</h3>
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="selSocialDest">Destino principal</label>
+            <select id="selSocialDest">
+              <option value="all">TikTok + Reels + Shorts (todos)</option>
+              <option value="tiktok">Só TikTok</option>
+              <option value="instagram">Só Instagram Reels</option>
+              <option value="youtube">Só YouTube Shorts</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="socialTheme">Tema / nicho dos cortes <small class="hint">(vazio = usa os temas do seu roteiro)</small></label>
+            <input type="text" id="socialTheme" placeholder="Ex.: finanças pessoais, curiosidades, Excel">
+          </div>
+          <div class="form-field">
+            <label for="selClipDuration">Duração de cada corte</label>
+            <select id="selClipDuration">
+              <option value="30">~30s — rápido e direto</option>
+              <option value="45" selected>~45s — equilíbrio ideal</option>
+              <option value="60">~60s — explicação completa</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="selClipCount">Quantidade de cortes</label>
+            <select id="selClipCount">
+              <option value="5">5 cortes</option>
+              <option value="8" selected>8 cortes</option>
+              <option value="12">12 cortes</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row-actions" style="margin-top:0;margin-bottom:6px">
+          <button id="btnGenerateClips" class="btn btn-primary" type="button">✂️ Gerar cortes virais</button>
+          <button id="btnToggleVertical" class="btn btn-ghost" type="button">📱 Prévia 9:16 do vídeo</button>
+          <button id="btnDownloadClipsPack" class="btn btn-ghost" type="button" disabled>⬇ Baixar pacote de roteiros (.txt)</button>
+        </div>
+        <p class="hint">Sem roteiro colado, o sistema distribui os cortes pela duração do vídeo. Com roteiro/legendas, ele escolhe os trechos com melhor gancho (pergunta, número, erro, segredo, promessa) e exporta cada trecho em <strong>MP4 H.264/AAC 1080×1920 (9:16)</strong> — o formato aceito por TikTok, Reels e Shorts — com 1 clique no card.</p>
+
+        <div id="clipExportProgress" class="progress-wrap" hidden>
+          <div class="progress-bar"><div id="clipExportBar"></div></div>
+          <span id="clipExportLabel">Exportando corte…</span>
+        </div>
+
+        <div id="socialClipsList" class="clips-list">
+          <div class="empty-state">Nenhum corte gerado ainda.<br>Carregue um vídeo ou cole o roteiro na aba <strong>Legendas</strong> e clique em <strong>“Gerar cortes virais”</strong>.</div>
+        </div>
+
+        <div class="api-note">
+          <strong>🎯 Regras rápidas dos cortes que mais funcionam</strong>
+          <p>1) Comece já no valor: nada de “olá pessoal” nos Shorts. &nbsp;2) Uma ideia por corte. &nbsp;3) Legenda queimada grande e centralizada. &nbsp;4) Termine com gancho p/ o próximo (“parte 2”, link na bio/descrição). &nbsp;5) Poste o mesmo corte em TikTok + Reels + Shorts no mesmo dia e compare a retenção.</p>
+        </div>
+
+        <hr class="panel-divider">
+
+        <!-- CANAL DARK -->
+        <h2>🌑 Auxiliar de Canal Dark — YouTube</h2>
+        <p class="panel-desc">Canal dark = canal <strong>sem aparecer</strong>: narração (sua voz tratada ou voz de IA), imagens de banco/stock, slides, texto na tela e edição. Monte o plano completo: nome, nicho, roteiros, calendário e caminho de monetização.</p>
+
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="selDarkNiche">Nicho do canal</label>
+            <select id="selDarkNiche">
+              <option value="curiosidades">Curiosidades &amp; Fatos</option>
+              <option value="financas">Finanças &amp; Dinheiro</option>
+              <option value="historia">História &amp; Mistérios</option>
+              <option value="motivacao">Motivação &amp; Frases</option>
+              <option value="receitas">Receitas Rápidas</option>
+              <option value="tecnologia">Tecnologia &amp; IA</option>
+              <option value="quiz">Quiz &amp; Enquetes</option>
+              <option value="esportes">Esportes &amp; Highlights comentados</option>
+              <option value="ciencia">Ciência &amp; Espaço</option>
+              <option value="educacao">Educação &amp; Dicas de estudo</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="selDarkFormat">Formato sem aparecer</label>
+            <select id="selDarkFormat">
+              <option value="narracao-stock">Narração + vídeos/imagens de banco</option>
+              <option value="slides-voz">Slides/animações + narração</option>
+              <option value="texto-musica">Texto na tela + música + imagens</option>
+              <option value="compilacao-comentada">Compilação comentada (conteúdo próprio ou licenciado)</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="selDarkGoal">Objetivo de monetização</label>
+            <select id="selDarkGoal">
+              <option value="shorts">Volume de Shorts → assinantes e views</option>
+              <option value="longos">Vídeos longos → AdSense (receita por exibição)</option>
+              <option value="afiliados">Shorts + links de afiliados/produtos</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="darkAudience">Seu público</label>
+            <input type="text" id="darkAudience" placeholder="Ex.: jovens 18–34 que querem renda extra">
+          </div>
+        </div>
+
+        <label class="toggle-row" style="margin-bottom:14px"><input type="checkbox" id="chkDarkUseVideo" checked><span><strong>Usar meu vídeo/roteiro atual como fonte de ideias</strong><small>Os títulos e roteiros do canal serão gerados a partir dos temas detectados no seu conteúdo.</small></span></label>
+
+        <div class="row-actions" style="margin-top:0">
+          <button id="btnCreateDarkPlan" class="btn btn-primary" type="button">🌑 Criar plano do canal dark</button>
+          <button id="btnDownloadDarkKit" class="btn btn-ghost" type="button" disabled>⬇ Baixar kit do canal (.txt)</button>
+          <button id="btnCopyDarkDesc" class="btn btn-ghost" type="button" disabled>📋 Copiar descrição do canal</button>
+        </div>
+
+        <div id="darkResult" hidden>
+          <h3 class="section-subtitle">🏷️ Nomes sugeridos para o canal</h3>
+          <div id="darkNames" class="keywords-wrap"></div>
+
+          <h3 class="section-subtitle">📝 Descrição pronta do canal</h3>
+          <textarea id="darkDesc" class="dark-desc" rows="5" readonly></textarea>
+
+          <h3 class="section-subtitle">🧩 Pilares de conteúdo (rodeie por eles)</h3>
+          <div id="darkPillars" class="lessons-list"></div>
+
+          <h3 class="section-subtitle">🗓️ Calendário de lançamento — 14 dias</h3>
+          <div id="darkCalendar" class="lessons-list"></div>
+
+          <h3 class="section-subtitle">🎬 Roteiros prontos de Shorts (copie e grave/narre)</h3>
+          <div id="darkScripts" class="scripts-list"></div>
+
+          <h3 class="section-subtitle">📺 Estrutura de vídeo longo p/ AdSense (8–12 min)</h3>
+          <div id="darkOutline" class="lessons-list"></div>
+
+          <h3 class="section-subtitle">💰 Roteiro de monetização — do zero ao primeiro pagamento</h3>
+          <ol id="darkRoadmap" class="roadmap-list"></ol>
+
+          <div class="api-note" style="background:rgba(255,184,77,.06);border-color:rgba(255,184,77,.3)">
+            <strong>⚠️ Monetização sem derrubar o canal — leia antes de postar</strong>
+            <p>O YouTube só monetiza conteúdo <strong>original ou com transformação real</strong> (sua narração, edição, contexto e valor novo). Reenviar vídeos de terceiros sem mudar nada é “conteúdo reutilizado” e reprova no programa de parceiros. Use imagens de banco licenciadas, conteúdo próprio, trechos curtos com comentário seu, ou material em domínio público — e sempre revise direitos de música e imagem. Resumo completo vai no <strong>Kit do canal (.txt)</strong>.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- EXPORTAR -->
+      <section class="tab-panel card" id="panel-export">
+        <h2>Exportar e publicar</h2>
+        <p class="panel-desc">Checklist automático do pacote da aula e downloads prontos para subir na plataforma.</p>
+
+        <div class="spec-card" id="platformSpecExport"></div>
+
+        <h3 class="section-subtitle">🎞️ Formato exato de saída por plataforma</h3>
+        <div id="formatMatrix"></div>
+
+        <h3 class="section-subtitle">✅ Checklist da aula</h3>
+        <ul id="exportChecklist" class="export-checklist"></ul>
+
+        <div class="export-grid">
+          <button class="export-tile" id="btnExportVideo2" type="button">
+            <span>🎬</span><strong>Vídeo melhorado</strong><small>MP4/H.264/AAC no formato aceito pela plataforma</small>
+          </button>
+          <button class="export-tile" id="btnDlSrt2" type="button">
+            <span>💬</span><strong>Legenda .SRT</strong><small>Formato aceito por Udemy e Hotmart</small>
+          </button>
+          <button class="export-tile" id="btnDlVtt2" type="button">
+            <span>💬</span><strong>Legenda .VTT</strong><small>Para players web e Teachable</small>
+          </button>
+          <button class="export-tile" id="btnDlReport" type="button">
+            <span>✂️</span><strong>Relatório de cortes</strong><small>Texto com todas as sugestões (.txt)</small>
+          </button>
+          <button class="export-tile" id="btnDlManifest" type="button">
+            <span>🧩</span><strong>Estrutura do curso</strong><small>Títulos e ordem das aulas (.json)</small>
+          </button>
+          <button class="export-tile" id="btnCopyInstructions" type="button">
+            <span>📋</span><strong>Instruções de upload</strong><small>Passo a passo copiado</small>
+          </button>
+        </div>
+
+        <div class="publish-box">
+          <div>
+            <strong>Publicar na plataforma conectada</strong>
+            <p class="hint" id="publishHint">Conecte uma plataforma na aba “Conectar Curso” para habilitar.</p>
+          </div>
+          <button id="btnPublish" class="btn btn-primary" type="button" disabled>🚀 Enviar para a plataforma</button>
+        </div>
+        <div class="publish-box" style="margin-top:14px">
+          <div>
+            <strong>🚀 Vídeo direto para a plataforma (sem download)</strong>
+            <p class="hint">Converte a aula para MP4/H.264/AAC e envia na hora para o YouTube/TikTok/Instagram conectado na aba <strong>Shorts &amp; Canal Dark</strong>.</p>
+          </div>
+          <button id="btnExportAndSend" class="btn btn-primary" type="button">🎬 Exportar e enviar direto</button>
+        </div>
+        <div id="publishProgress" class="progress-wrap" hidden>
+          <div class="progress-bar"><div id="publishBar"></div></div>
+          <span id="publishLabel">Enviando…</span>
+        </div>
+        <div id="publishSteps" class="publish-steps"></div>
+      </section>
+
+    </div>
+  </section>
+
+  <footer class="footer">
+    <p>CourseStudio — protótipo funcional local. Vídeo e roteiro são processados no seu navegador; nenhum arquivo é enviado para servidores externos nesta versão.</p>
+    <p class="hint">Roadmap produção: transcrição com Whisper + ffmpeg no servidor (MP4/H.264 exato das plataformas), detecção real de silêncios e API oficial de integração.</p>
+  </footer>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<script src="assets/app.js"></script>
+</body>
+</html>
