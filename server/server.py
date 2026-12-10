@@ -199,7 +199,8 @@ def ydl_options(download):
     }
     if download:
         opts.update({
-            "format": "bv*[height<=1080]+ba/b[height<=1080]/b",
+            # Prefere H.264+AAC: o FFmpeg do navegador (GraphoClip) não decodifica AV1.
+            "format": "bv*[vcodec^=avc][height<=1080]+ba[acodec^=mp4a]/bv*[vcodec^=avc][height<=1080]+ba/bv*[height<=1080]+ba/b[height<=1080]",
             "merge_output_format": "mp4",
             "restrictfilenames": True,
         })

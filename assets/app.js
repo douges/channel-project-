@@ -411,6 +411,7 @@ if ($("#selTargetRes")) $("#selTargetRes").addEventListener("change", () => rend
 
 /* ---------------- Conversor real p/ MP4/H.264/AAC (FFmpeg.wasm, carregado sob demanda) ---------------- */
 let _ffmpeg = null, _ffmpegPromise = null;
+let _ffmpegLogTail = [];
 async function loadFFmpegConverter(onProgress) {
   if (_ffmpeg) return _ffmpeg;
   if (_ffmpegPromise) return _ffmpegPromise;
@@ -428,6 +429,10 @@ async function loadFFmpegConverter(onProgress) {
     const ff = new FFmpegCtor();
     ff.on("progress", ({ progress }) => {
       if (onProgress && isFinite(progress)) onProgress(clamp(progress, 0, 1), "Convertendo para MP4/H.264/AAC no formato da plataforma…");
+    });
+    ff.on("log", (data) => {
+      const msg = (typeof data === "string" ? data : (data && data.message) || "").trim();
+      if (msg) { _ffmpegLogTail.push(msg); if (_ffmpegLogTail.length > 40) _ffmpegLogTail.shift(); }
     });
     // O worker.js importa "./const.js" e "./errors.js": como ele roda de um blob,
     // esses caminhos relativos quebrariam. Baixamos os três arquivos e religamos os imports p/ blobs.
@@ -503,9 +508,10 @@ async function transcodeBlobToProfile(blob, profile, opts = {}) {
     a.push("-movflags", "+faststart", "-metadata", `title=${profile.label} - GraphoClip`, "-y", outName);
     return a;
   };
+  _ffmpegLogTail = [];
   let ret = await ff.exec(buildArgs(true));
   if (ret !== 0) ret = await ff.exec(buildArgs(false)); // sem trilha de áudio na origem: gera trilha silenciosa AAC
-  if (ret !== 0) throw new Error("FFmpeg retornou código " + ret);
+  if (ret !== 0) throw new Error("FFmpeg retornou código " + ret + (_ffmpegLogTail.length ? ": " + _ffmpegLogTail.slice(-5).join(" | ") : ""));
   const data = await ff.readFile(outName);
   const outBlob = new Blob([new Uint8Array(data)], { type: "video/mp4" });
   try { await ff.deleteFile(inName); } catch (e) {}
@@ -592,7 +598,7 @@ async function exportImprovedVideo(opts = {}) {
   wrap.hidden = false;
   toast("Exportando vídeo melhorado… a gravação dura o tempo do vídeo. Não feche esta aba.");
   videoEl.currentTime = 0;
-  try { await videoEl.play(); } catch (e) { /* usuário pode ter pausado */ }
+  try { await videoEl.play(); } catch (e) { try { videoEl.muted = true; await videoEl.play(); } catch (_) {} }
   recorder.start(250);
   const startedAt = performance.now();
   await new Promise((resolve) => {
@@ -631,7 +637,7 @@ async function exportImprovedVideo(opts = {}) {
     console.warn("Conversão p/ MP4 falhou; baixando gravação bruta:", e);
     const ext = mime.includes("mp4") ? "mp4" : "webm";
     downloadBlob(recordedBlob, `aula-melhorada-${slugify(connectedCourseName())}.${ext}`);
-    toast(`⚠️ Não consegui converter p/ MP4/H.264 agora (precisa de internet na 1ª conversão). Baixei o arquivo em ${ext.toUpperCase()} — tente de novo com conexão para gerar o MP4 da plataforma.`, true);
+    toast(`⚠️ Não consegui converter p/ MP4/H.264 agora (${String(e.message || e).slice(0, 220)}). Baixei o arquivo em ${ext.toUpperCase()} — tente de novo com conexão para gerar o MP4 da plataforma.`, true);
   } finally {
     state.exporting = false;
     setTimeout(() => { wrap.hidden = true; }, 600);
@@ -1719,11 +1725,45 @@ function previewClip(clip) {
   $("#playerWrap").scrollIntoView({ behavior: "smooth", block: "center" });
   toast(`📱 Prévia do corte ${clip.rank}: “${truncateText(clip.cover, 30)}” (${fmtTime(clip.start)}–${fmtTime(clip.end)}).`);
 }
+async function ensureSourceVideoFromYouTube(source) {
+  const backend = await checkYtLocalBackend();
+  if (!backend) {
+    toast("Servidor local não encontrado. Rode “python server/server.py” e abra http://127.0.0.1:8765 — ou envie o arquivo do vídeo manualmente.", true);
+    return false;
+  }
+  try {
+    toast("⬇ Baixando o vídeo-fonte do YouTube (servidor local) para exportar o corte… pode levar alguns minutos em vídeos longos.");
+    const r = await fetch(YT_LOCAL_BASE + "/api/youtube/download", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: source.url || ("https://www.youtube.com/watch?v=" + source.id) })
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+    if (!data.fileUrl) throw new Error("O servidor não retornou o arquivo de vídeo.");
+    loadRemoteVideo(YT_LOCAL_BASE + data.fileUrl, "▶ YouTube: " + (data.title || source.id));
+    applyImportedYouTube(data, source.id);
+    // Aguarda os metadados do arquivo baixado (servidor local entrega rápido, com Range).
+    const waited = await Promise.race([
+      new Promise((res) => videoEl.addEventListener("loadedmetadata", () => res(true), { once: true })),
+      new Promise((res) => setTimeout(() => res(state.duration > 0), 90000))
+    ]);
+    return waited && state.duration > 0;
+  } catch (e) {
+    toast("Não consegui baixar o vídeo-fonte do YouTube: " + e.message + " — você também pode enviar o arquivo do vídeo manualmente (arrastar na coluna do vídeo).", true);
+    return false;
+  }
+}
 async function exportClipVertical(clip, opts = {}) {
   if (state.exporting) { toast("Já existe uma exportação em andamento — aguarde terminar.", true); return; }
   if (!videoEl.src || !state.duration) {
-    toast("Carregue o vídeo-fonte para exportar o corte (sem vídeo, baixe o roteiro do card).", true);
-    return;
+    if (state.youtubeSource && state.youtubeSource.url) {
+      const ok = await ensureSourceVideoFromYouTube(state.youtubeSource);
+      if (!ok || !state.duration) return;
+    } else {
+      toast("Carregue o vídeo-fonte para exportar o corte: arraste o arquivo do vídeo, ou importe um link do YouTube e use “🎬 Baixar vídeo (servidor local)” (sem vídeo-fonte, baixe o roteiro do card).", true);
+      return;
+    }
   }
   const profile = profileForSocial($("#selSocialDest").value);
   // Caminho preferido: corta e converte o arquivo original direto p/ MP4 1080×1920 da plataforma
@@ -1782,7 +1822,7 @@ async function exportClipVertical(clip, opts = {}) {
     const t = setTimeout(res, 900);
     videoEl.addEventListener("seeked", () => { clearTimeout(t); res(); }, { once: true });
   });
-  try { await videoEl.play(); } catch (e) {}
+  try { await videoEl.play(); } catch (e) { try { videoEl.muted = true; await videoEl.play(); } catch (_) {} }
   recorder.start(250);
   await new Promise((resolve) => {
     let raf;
@@ -1824,7 +1864,7 @@ async function exportClipVertical(clip, opts = {}) {
     console.warn("Conversão do corte p/ MP4 falhou; baixando gravação bruta:", e);
     const ext = mime.includes("mp4") ? "mp4" : "webm";
     downloadBlob(recordedBlob, `corte-${clip.rank}-${slugify(clip.cover)}-9x16.${ext}`);
-    toast(`⚠️ Não consegui converter o corte p/ MP4/H.264 agora (precisa de internet na 1ª conversão). Baixei em ${ext.toUpperCase()} — tente de novo com conexão.`, true);
+    toast(`⚠️ Não consegui converter o corte p/ MP4/H.264 agora (${String(e.message || e).slice(0, 220)}). Baixei em ${ext.toUpperCase()} — tente de novo com conexão.`, true);
   } finally {
     state.exporting = false;
     setTimeout(() => { wrap.hidden = true; }, 600);
