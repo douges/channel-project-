@@ -2116,16 +2116,42 @@ function loadGoogleGIS() {
 }
 async function connectYouTube() {
   const clientId = ($("#ytClientId") && $("#ytClientId").value.trim()) || "";
-  if (!clientId) { toast("Cole primeiro o ID do cliente OAuth do Google (instruções logo acima do campo).", true); return; }
+  const st = $("#ytStatus");
+  const fail = (msg) => {
+    if (st) st.textContent = "❌ " + msg;
+    autoLog("❌ YouTube OAuth: " + msg);
+    toast(msg, true);
+  };
+  if (!clientId) { fail("Cole primeiro o ID do cliente OAuth do Google (instruções logo acima do campo)."); return; }
+  if (!/^[0-9]+-[A-Za-z0-9_]+\.apps\.googleusercontent\.com$/.test(clientId)) {
+    fail("Client ID com formato inválido — copie exatamente do Google Cloud (termina em .apps.googleusercontent.com, sem espaços).");
+    return;
+  }
+  if (!location.origin || location.origin === "null" || location.protocol === "file:") {
+    fail("Abra o GraphoClip pelo servidor local (python server/server.py → http://127.0.0.1:8765). O OAuth do Google não autoriza em file://.");
+    return;
+  }
   saveAutoPrefs();
+  let callbackFired = false;
+  let authTimer = null;
   try {
     await loadGoogleGIS();
     const client = window.google.accounts.oauth2.initTokenClient({
       client_id: clientId,
       scope: "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/userinfo.profile",
       callback: async (resp) => {
+        callbackFired = true;
+        if (authTimer) clearTimeout(authTimer);
         try {
-          if (!resp || !resp.access_token) throw new Error((resp && resp.error) || "Login cancelado");
+          if (!resp || !resp.access_token) {
+            const code = (resp && resp.error) || "cancelled";
+            const sub = (resp && resp.error_subtype) ? " / " + resp.error_subtype : "";
+            let hint = "Tente de novo e aprove a tela de consentimento até o fim.";
+            if (code === "access_denied") hint = "Consentimento negado ou app em modo de teste: adicione seu e-mail em Tela de consentimento OAuth → Usuários de teste, no Google Cloud.";
+            if (code === "interaction_required" || code === "login_required") hint = "O Google pede interação manual: faça login na janela que abre e aprove o acesso.";
+            fail(`Autorização não concluída (${code}${sub}). ${hint} Origem atual: ${location.origin} (deve estar em “Origens JavaScript autorizadas” do Client ID).`);
+            return;
+          }
           state.ytAccessToken = resp.access_token;
           state.ytTokenExpiresAt = Date.now() + ((+resp.expires_in || 3600) * 1000);
           let label = "YouTube conectado";
@@ -2138,14 +2164,25 @@ async function connectYouTube() {
           autoLog("✅ YouTube conectado: " + label + " — vídeos e Shorts serão enviados direto.");
           toast(`▶️ YouTube conectado (${label})! Agora é só exportar: o envio é automático.`);
         } catch (e) {
-          toast("Falha ao concluir o login no YouTube: " + e.message, true);
+          fail("Falha ao concluir o login no YouTube: " + e.message);
         }
       },
-      error_callback: (e) => toast("Login no Google cancelado/erro: " + (e && e.message ? e.message : e), true)
+      error_callback: (e) => {
+        callbackFired = true;
+        if (authTimer) clearTimeout(authTimer);
+        const type = (e && (e.type || e.message)) || "erro desconhecido";
+        fail(`Login interrompido (${type}). Permita popups para accounts.google.com, conclua o login na janela do Google e confira se a origem ${location.origin} está cadastrada no Client ID.`);
+      }
     });
-    client.requestAccessToken({ prompt: "" });
+    if (st) st.textContent = "Abrindo a janela de autorização do Google… conclua o login e aprove o acesso ao YouTube.";
+    autoLog("▶️ Abrindo autorização OAuth do YouTube (origem " + location.origin + ")…");
+    client.requestAccessToken({ prompt: "consent" });
+    authTimer = setTimeout(() => {
+      if (!callbackFired) fail("A janela de autorização não concluiu em 60s — verifique se o popup do Google foi bloqueado (ícone de popup na barra de endereço) e se a origem " + location.origin + " está em “Origens JavaScript autorizadas” do Client ID.");
+    }, 60000);
   } catch (e) {
-    toast("Não consegui conectar o YouTube: " + e.message, true);
+    if (authTimer) clearTimeout(authTimer);
+    fail("Não consegui conectar o YouTube: " + e.message);
   }
 }
 async function uploadToYouTube(blob, meta, onProgress) {
@@ -2397,6 +2434,7 @@ if ($("#btnExportAndSend")) $("#btnExportAndSend").addEventListener("click", () 
 loadAutoPrefs();
 syncAutoPlatformBoxes();
 updateAutoPublishUI();
+loadGoogleGIS().catch(() => {}); // pré-carrega o login do Google p/ o clique conectar na hora (popup)
 
 /* ---------------- Criar a partir de link do YouTube ---------------- */
 const YT_LOCAL_BASE = "http://127.0.0.1:8765";
@@ -2769,7 +2807,14 @@ function startTikTokOAuth() {
     + "&response_type=code"
     + "&redirect_uri=" + encodeURIComponent(oauthRedirectUri())
     + "&state=" + encodeURIComponent(stateVal);
-  window.open(url, "_blank", "width=560,height=720");
+  const win = window.open(url, "_blank", "width=560,height=720");
+  if (!win) {
+    const st2 = $("#tiktokStatus");
+    if (st2) st2.textContent = "❌ O navegador bloqueou a janela de autorização — permita popups para este site e clique novamente.";
+    autoLog("❌ TikTok OAuth: popup bloqueado pelo navegador.");
+    toast("O navegador bloqueou a janela do TikTok. Permita popups para este site e tente de novo.", true);
+    return;
+  }
   const st = $("#tiktokStatus");
   if (st) st.textContent = "Autorizando no TikTok… autorize na janela que abriu; ao voltar, o token é trocado automaticamente.";
   autoLog("🎵 OAuth do TikTok iniciado (janela de autorização).");
@@ -2860,7 +2905,11 @@ async function connectFacebookOAuth() {
   window.FB.login(async (res) => {
     try {
       if (!res || res.status !== "connected" || !res.authResponse || !res.authResponse.accessToken) {
-        toast("Login com Facebook cancelado ou sem acesso público.", true);
+        const statusTxt = (res && res.status) || "sem resposta";
+        const st = $("#igStatus");
+        if (st) st.textContent = `❌ Login do Facebook não conectado (status: ${statusTxt}). Se o app está em modo de desenvolvimento, seu usuário precisa ser Admin/Testador do app na Meta.`;
+        autoLog("❌ Facebook OAuth não conectou (status: " + statusTxt + ").");
+        toast("Login com Facebook não concluído (status: " + statusTxt + "). Se aparecer erro de app em desenvolvimento, adicione seu usuário como Testador/Admin do app Meta.", true);
         return;
       }
       const token = res.authResponse.accessToken;
