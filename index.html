@@ -527,6 +527,10 @@
           <span id="autoPublishLabel">Enviando…</span>
         </div>
         <div id="autoPublishLog" class="conn-log" hidden></div>
+        <div class="row-actions">
+          <button id="btnTestAllConnections" class="btn btn-ghost btn-small" type="button">🧪 Testar todas as conexões configuradas</button>
+          <span class="hint-inline">Valida YouTube/TikTok/Instagram já configurados e mostra o resultado no log acima.</span>
+        </div>
 
         <hr class="panel-divider">
 
@@ -706,9 +710,12 @@
           <div class="empty-state">Nenhum vídeo local ainda.<br>Exporte um vídeo ou corte e ele aparecerá aqui.</div>
         </div>
         <div class="row-actions">
+          <label class="btn btn-primary btn-small file-label" for="localFileInput">📤 Importar arquivo local p/ a biblioteca</label>
+          <input type="file" id="localFileInput" accept="video/*" hidden>
           <button id="btnRefreshLibrary" class="btn btn-ghost btn-small" type="button">🔄 Atualizar lista</button>
           <button id="btnClearLibrary" class="btn btn-ghost btn-small btn-danger" type="button">🗑️ Limpar biblioteca</button>
         </div>
+        <p class="hint">Importe um MP4 do computador e depois clique em **🚀 Enviar (OAuth)** no item — sobe direto para a conta conectada, sem passar pelo player.</p>
 
         <div class="publish-box" style="margin-top:16px">
           <div>

@@ -2049,7 +2049,7 @@ function setUploadProgress(p, label) {
   });
 }
 function isAutoConnected(platform) {
-  if (platform === "youtube") return !!state.ytAccessToken;
+  if (platform === "youtube") return !!state.ytAccessToken && (!state.ytTokenExpiresAt || Date.now() < state.ytTokenExpiresAt);
   if (platform === "tiktok") return !!state.ttConn;
   if (platform === "instagram") return !!state.igConn;
   return false;
@@ -2058,7 +2058,11 @@ function updateAutoPublishUI() {
   const disc = $("#btnDisconnectYouTube");
   if (disc) disc.hidden = !state.ytConn;
   const yt = $("#ytStatus"), tt = $("#tiktokStatus"), ig = $("#igStatus");
-  if (yt) yt.textContent = state.ytConn ? `✅ Conectado: ${state.ytConn.label} (envio direto liberado)` : "Não conectado. O login é feito na conta Google (janela oficial) — a senha nunca passa por este sistema.";
+  if (yt) yt.textContent = state.ytConn
+    ? (state.ytTokenExpiresAt && Date.now() >= state.ytTokenExpiresAt
+      ? `⌛ Sessão expirada (${state.ytConn.label}) — clique em Conectar novamente.`
+      : `✅ Conectado: ${state.ytConn.label} (envio direto liberado${state.ytTokenExpiresAt ? " até " + new Date(state.ytTokenExpiresAt).toLocaleTimeString("pt-BR") : ""})`)
+    : "Não conectado. O login é feito na conta Google (janela oficial) — a senha nunca passa por este sistema.";
   if (tt) tt.textContent = state.ttConn ? `✅ Conectado: @${state.ttConn.label}` : ($("#tiktokAccessToken") && $("#tiktokAccessToken").value ? "Token salvo — clique em “Testar token” para validar." : "Não conectado.");
   if (ig) ig.textContent = state.igConn ? `✅ Conectado: @${state.igConn.label}` : "Não conectado. Requer conta Business/Creator ligada a uma Página do Facebook.";
 }
@@ -2123,6 +2127,7 @@ async function connectYouTube() {
         try {
           if (!resp || !resp.access_token) throw new Error((resp && resp.error) || "Login cancelado");
           state.ytAccessToken = resp.access_token;
+          state.ytTokenExpiresAt = Date.now() + ((+resp.expires_in || 3600) * 1000);
           let label = "YouTube conectado";
           try {
             const ui = await (await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { Authorization: "Bearer " + resp.access_token } })).json();
@@ -2187,9 +2192,9 @@ async function uploadToYouTube(blob, meta, onProgress) {
   throw new Error("Upload terminou sem confirmação do YouTube");
 }
 /* --- TikTok: Content Posting API (FILE_UPLOAD em chunks) --- */
-async function connectTikTok() {
+async function connectTikTok(quiet = false) {
   const token = ($("#tiktokAccessToken") && $("#tiktokAccessToken").value.trim()) || "";
-  if (!token) { toast("Cole o access token do TikTok primeiro.", true); return; }
+  if (!token) { if (!quiet) toast("Cole o access token do TikTok primeiro.", true); return false; }
   saveAutoPrefs();
   try {
     const res = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=display_name,open_id,username", {
@@ -2202,9 +2207,13 @@ async function connectTikTok() {
     state.ttConn = { label: user.username || user.display_name || "conta TikTok", openId: user.open_id || "" };
     updateAutoPublishUI();
     autoLog("✅ TikTok conectado: @" + state.ttConn.label);
-    toast(`🎵 TikTok conectado (@${state.ttConn.label})! Envios diretos liberados.`);
+    if (!quiet) toast(`🎵 TikTok conectado (@${state.ttConn.label})! Envios diretos liberados.`);
+    return true;
   } catch (e) {
-    toast("Falha ao validar o token do TikTok: " + e.message + " (confirme escopo video.publish e se o app está liberado).", true);
+    autoLog("❌ TikTok: " + e.message);
+    if (quiet) { const st = $("#tiktokStatus"); if (st) st.textContent = "❌ Token inválido/expirado — reconecte com OAuth. (" + e.message + ")"; }
+    else toast("Falha ao validar o token do TikTok: " + e.message + " (confirme escopo video.publish e se o app está liberado).", true);
+    return false;
   }
 }
 async function uploadToTikTok(blob, meta, onProgress) {
@@ -2262,10 +2271,10 @@ async function uploadToTikTok(blob, meta, onProgress) {
   throw new Error("TikTok não concluiu o processamento a tempo (confira no app)");
 }
 /* --- Instagram Reels: Graph API a partir de URL pública --- */
-async function connectInstagram() {
+async function connectInstagram(quiet = false) {
   const igId = ($("#igUserId") && $("#igUserId").value.trim()) || "";
   const token = ($("#igAccessToken") && $("#igAccessToken").value.trim()) || "";
-  if (!igId || !token) { toast("Informe o ID da conta e o access token do Instagram.", true); return; }
+  if (!igId || !token) { if (!quiet) toast("Informe o ID da conta e o access token do Instagram.", true); return false; }
   saveAutoPrefs();
   const v = ($("#selIgApiVersion") && $("#selIgApiVersion").value) || "v21.0";
   try {
@@ -2276,9 +2285,13 @@ async function connectInstagram() {
     state.igConn = { label: j.username || igId };
     updateAutoPublishUI();
     autoLog("✅ Instagram conectado: @" + state.igConn.label);
-    toast(`📸 Instagram conectado (@${state.igConn.label})! Para enviar, o MP4 precisa de URL pública (campo acima).`);
+    if (!quiet) toast(`📸 Instagram conectado (@${state.igConn.label})! Para enviar, o MP4 precisa de URL pública (campo acima).`);
+    return true;
   } catch (e) {
-    toast("Falha ao conectar o Instagram: " + e.message, true);
+    autoLog("❌ Instagram: " + e.message);
+    if (quiet) { const st = $("#igStatus"); if (st) st.textContent = "❌ Falha na conexão — token/ID inválido ou expirado. (" + e.message + ")"; }
+    else toast("Falha ao conectar o Instagram: " + e.message, true);
+    return false;
   }
 }
 async function uploadToInstagram(blob, meta, onProgress) {
@@ -2719,6 +2732,7 @@ if ($("#ytOriginHint")) {
 }
 if ($("#btnDisconnectYouTube")) $("#btnDisconnectYouTube").addEventListener("click", () => {
   state.ytAccessToken = "";
+  state.ytTokenExpiresAt = 0;
   state.ytConn = null;
   updateAutoPublishUI();
   autoLog("YouTube desconectado (token descartado; o Client ID continua salvo).");
@@ -2859,6 +2873,87 @@ async function connectFacebookOAuth() {
   }, { scope: "instagram_basic,instagram_content_publish,pages_show_list,pages_read_engagement", auth_type: "rerequest" });
 }
 if ($("#btnFacebookOAuth")) $("#btnFacebookOAuth").addEventListener("click", connectFacebookOAuth);
+
+/* --- Testar todas as conexões + importar arquivo local p/ a biblioteca --- */
+async function testAllConnections() {
+  autoLog("🧪 Testando conexões configuradas…");
+  let okCount = 0, checked = 0;
+  // YouTube (token OAuth da sessão; não persiste por segurança — reconecta com 1 clique)
+  if (state.ytAccessToken && isAutoConnected("youtube")) {
+    checked++;
+    try {
+      const ui = await (await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { Authorization: "Bearer " + state.ytAccessToken } })).json();
+      if (ui && (ui.name || ui.email)) {
+        state.ytConn = { label: ui.name || ui.email, at: new Date().toISOString() };
+        okCount++;
+        autoLog("✅ YouTube OK: " + (ui.name || ui.email));
+      } else throw new Error("token sem usuário");
+    } catch (e) {
+      autoLog("❌ YouTube: token inválido/expirado — clique em Conectar novamente. (" + e.message + ")");
+    }
+  } else {
+    autoLog("ℹ️ YouTube: não conectado nesta sessão" + ($("#ytClientId") && $("#ytClientId").value.trim() ? " (Client ID salvo — clique em Conectar)." : " (informe o OAuth Client ID e conecte)."));
+  }
+  // TikTok (valida o token salvo)
+  if ($("#tiktokAccessToken") && $("#tiktokAccessToken").value.trim()) {
+    checked++;
+    if (await connectTikTok(true)) okCount++;
+  } else {
+    autoLog("ℹ️ TikTok: nenhum token salvo (use Entrar com TikTok OAuth ou cole um token).");
+  }
+  // Instagram (valida ID + token salvos)
+  if ($("#igUserId") && $("#igUserId").value.trim() && $("#igAccessToken") && $("#igAccessToken").value.trim()) {
+    checked++;
+    if (await connectInstagram(true)) okCount++;
+  } else {
+    autoLog("ℹ️ Instagram: ID/token não salvos (use o OAuth do Facebook ou cole o token).");
+  }
+  updateAutoPublishUI();
+  autoLog(`🧪 Resultado: ${okCount}/${checked} conexão(ões) válida(s) entre as configuradas.`);
+  toast(checked ? `🧪 Teste de conexões: ${okCount}/${checked} válida(s). Veja o log em Publicação automática.` : "Nenhuma plataforma configurada ainda — conecte uma em Publicação automática.", !checked);
+}
+if ($("#btnTestAllConnections")) $("#btnTestAllConnections").addEventListener("click", testAllConnections);
+
+async function probeLocalVideoFile(file) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement("video");
+    const finish = (info) => { URL.revokeObjectURL(url); resolve(info); };
+    const timer = setTimeout(() => finish({ durationSec: 0, isShort: false }), 4000);
+    v.preload = "metadata";
+    v.onloadedmetadata = () => { clearTimeout(timer); finish({ durationSec: v.duration || 0, isShort: (v.videoWidth || 0) > 0 && (v.videoWidth || 0) < (v.videoHeight || 0) }); };
+    v.onerror = () => { clearTimeout(timer); finish({ durationSec: 0, isShort: false }); };
+    v.src = url;
+  });
+}
+if ($("#localFileInput")) $("#localFileInput").addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  if (!file.type.startsWith("video/") && !/\.(mp4|mov|webm|mkv|m4v)$/i.test(file.name)) {
+    toast("Esse arquivo não parece ser um vídeo.", true);
+    return;
+  }
+  toast(`📤 Importando “${file.name}” para a biblioteca local…`);
+  const probe = await probeLocalVideoFile(file).catch(() => ({ durationSec: 0, isShort: false }));
+  try {
+    await saveLocalVideoBlob(file, file.name, {
+      title: file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim() || file.name,
+      durationSec: probe.durationSec,
+      isShort: probe.isShort,
+      description: "",
+      tags: []
+    });
+    await renderLocalLibrary();
+    toast("🗂️ Vídeo local importado! Use 🚀 Enviar (OAuth) no item para subir direto para a conta conectada.");
+  } catch (err) {
+    toast("Não consegui salvar o arquivo na biblioteca local: " + err.message + " (espaço do navegador cheio?)", true);
+  }
+});
+
+// Revalida silenciosamente TikTok/Instagram salvos ao abrir (YouTube é por sessão, por segurança).
+if ($("#tiktokAccessToken") && $("#tiktokAccessToken").value.trim()) connectTikTok(true);
+if ($("#igUserId") && $("#igUserId").value.trim() && $("#igAccessToken") && $("#igAccessToken").value.trim()) connectInstagram(true);
 
 /* ---------------- Inicialização ---------------- */
 (function init() {
