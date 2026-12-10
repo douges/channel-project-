@@ -91,6 +91,7 @@
           </div>
           <div class="row-actions" style="margin-top:8px">
             <button id="btnDownloadYt" class="btn btn-ghost btn-small" type="button">🎬 Baixar vídeo (servidor local) p/ editar</button>
+            <button id="btnOpenYtWatch" class="btn btn-ghost btn-small" type="button" hidden>↗ Abrir no YouTube</button>
           </div>
           <p class="hint" id="ytImportStatus">Sem servidor: importa título e legendas (quando o vídeo tem) e mostra o player do YouTube para assistir. Com o servidor local opcional (`python server/server.py` + `pip install yt-dlp`): baixa o vídeo e as legendas automáticas para editar, cortar e exportar em MP4 aqui dentro. Use apenas vídeos seus ou licenciados.</p>
         </div>
@@ -98,6 +99,8 @@
         <div class="player-wrap" id="playerWrap">
           <video id="videoEl" controls playsinline preload="metadata"></video>
           <div id="ytPlayerWrap" hidden>
+            <div id="ytFileWarn" class="yt-file-warn" hidden>⚠️ Em <b>file://</b> o YouTube bloqueia o player (erro 153). Abra via <b>python server/server.py</b> → <b>http://127.0.0.1:8765</b>, ou clique em “↗ Abrir no YouTube”.</div>
+            <div id="ytApiHost" class="yt-api-host" hidden></div>
             <iframe id="ytIframe" title="Vídeo do YouTube importado" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
           </div>
           <div id="subtitleOverlay" class="subtitle-overlay" hidden></div>

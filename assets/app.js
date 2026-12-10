@@ -2444,6 +2444,85 @@ function parseYouTubeId(input) {
   const m = s.match(/(?:youtube\.com\/(?:watch\?[^#]*v=|shorts\/|live\/|embed\/|v\/)|youtu\.be\/|music\.youtube\.com\/watch\?[^#]*v=)([A-Za-z0-9_-]{11})/i);
   return m ? m[1] : null;
 }
+let _ytApiPromise = null;
+let _ytPlayer = null;
+let _ytPlayerId = null;
+let _ytRetryMode = 0; // 0 = youtube.com c/ origin · 1 = youtube-nocookie · 2 = fallback iframe simples
+function ytOriginParam() {
+  return (location.origin && location.origin !== "null") ? location.origin : undefined;
+}
+function ytEmbedUrl(id, nocookie) {
+  const host = nocookie ? "https://www.youtube-nocookie.com" : "https://www.youtube.com";
+  const origin = ytOriginParam();
+  return `${host}/embed/${id}?rel=0&modestbranding=1&playsinline=1&enablejsapi=1${origin ? "&origin=" + encodeURIComponent(origin) : ""}`;
+}
+function loadYouTubeIframeAPI() {
+  if (window.YT && window.YT.Player) return Promise.resolve();
+  if (_ytApiPromise) return _ytApiPromise;
+  _ytApiPromise = new Promise((resolve, reject) => {
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => { if (typeof prev === "function") try { prev(); } catch (e) {} resolve(); };
+    const s = document.createElement("script");
+    s.src = "https://www.youtube.com/iframe_api";
+    s.onerror = () => reject(new Error("Não consegui carregar a API do player do YouTube"));
+    document.head.appendChild(s);
+    setTimeout(() => { if (window.YT && window.YT.Player) resolve(); }, 8000);
+  });
+  return _ytApiPromise;
+}
+function handleYtPlayerError(code, id) {
+  const msgs = {
+    100: "vídeo não encontrado ou privado",
+    101: "o dono do vídeo restringe a incorporação em outros sites",
+    150: "o dono do vídeo restringe a incorporação em outros sites"
+  };
+  if (code === 153 && _ytRetryMode === 0) {
+    _ytRetryMode = 1;
+    ytStatus("🔁 O player teve um problema de configuração (153) — tentando pelo domínio youtube-nocookie…");
+    mountYtPlayer(id);
+    return;
+  }
+  if (code === 153 && _ytRetryMode === 1) {
+    _ytRetryMode = 2;
+    const frame = $("#ytIframe"), host = $("#ytApiHost");
+    if (host) host.hidden = true;
+    if (frame) { frame.hidden = false; frame.src = ytEmbedUrl(id, true); }
+    ytStatus("⚠️ O YouTube bloqueou o player incorporado nesta origem (erro 153). Use “↗ Abrir no YouTube”, baixe o vídeo pelo servidor local, ou abra o GraphoClip via http://127.0.0.1:8765 (em file:// o YouTube não recebe a origem).");
+    return;
+  }
+  ytStatus(`⚠️ O player do YouTube retornou o erro ${code}${msgs[code] ? " (" + msgs[code] + ")" : ""}. Use “↗ Abrir no YouTube” ou baixe o vídeo pelo servidor local para editar aqui.`);
+}
+function mountYtPlayer(id) {
+  const wrap = $("#ytPlayerWrap");
+  if (!wrap || !(window.YT && window.YT.Player)) return false;
+  if (_ytPlayer && _ytPlayer.destroy) { try { _ytPlayer.destroy(); } catch (e) {} _ytPlayer = null; }
+  document.querySelectorAll(".yt-api-host").forEach((n) => n.remove());
+  const frame = $("#ytIframe");
+  if (frame) frame.hidden = true;
+  const host = document.createElement("div");
+  host.className = "yt-api-host";
+  host.id = "ytApiHost";
+  wrap.appendChild(host);
+  try {
+    _ytPlayer = new window.YT.Player(host, {
+      width: "100%",
+      height: "100%",
+      videoId: id,
+      host: _ytRetryMode >= 1 ? "https://www.youtube-nocookie.com" : undefined,
+      playerVars: { rel: 0, modestbranding: 1, playsinline: 1, enablejsapi: 1, origin: ytOriginParam() },
+      events: {
+        onReady: () => {
+          ytStatus("▶ Player do YouTube carregado — aperte o play no vídeo acima para assistir e marcar os trechos.");
+        },
+        onError: (e) => handleYtPlayerError(e && e.data, id)
+      }
+    });
+    return true;
+  } catch (e) {
+    console.warn("YT.Player falhou, usando iframe simples:", e);
+    return false;
+  }
+}
 function showYtPlayer(id) {
   const wrap = $("#ytPlayerWrap"), frame = $("#ytIframe");
   if (!wrap || !frame) return;
@@ -2452,15 +2531,22 @@ function showYtPlayer(id) {
   $("#emptyPlayer").style.display = "none";
   // YouTube exige identificação do embed (Erro 153 sem isto): referrerpolicy + origin da página.
   frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
-  if (frame.dataset.vid !== id) {
-    frame.dataset.vid = id;
-    const originParam = (location.origin && location.origin !== "null")
-      ? "&origin=" + encodeURIComponent(location.origin)
-      : "";
-    frame.src = `https://www.youtube.com/embed/${id}?rel=0&modestbranding=1&enablejsapi=1${originParam}`;
+  const openBtn = $("#btnOpenYtWatch");
+  if (openBtn) { openBtn.hidden = false; openBtn.dataset.vid = id; }
+  if (_ytPlayerId !== id) { _ytPlayerId = id; _ytRetryMode = 0; }
+  if (window.YT && window.YT.Player) {
+    if (!mountYtPlayer(id)) { frame.hidden = false; frame.src = ytEmbedUrl(id, false); }
+  } else {
+    frame.hidden = false;
+    frame.src = ytEmbedUrl(id, false); // começa pelo iframe simples enquanto a API carrega
+    loadYouTubeIframeAPI()
+      .then(() => { if (_ytPlayerId === id) mountYtPlayer(id); })
+      .catch(() => { /* mantém o iframe simples */ });
   }
+  const fileWarn = $("#ytFileWarn");
+  if (fileWarn) fileWarn.hidden = location.protocol !== "file:";
   if (location.protocol === "file:") {
-    ytStatus("⚠️ Player do YouTube em file:// pode mostrar o Erro 153 (sem origem/referrer válido). Abra o GraphoClip pelo servidor local: python server/server.py → http://127.0.0.1:8765");
+    ytStatus("⚠️ Player do YouTube em file:// pode mostrar o Erro 153 (sem origem/referrer válido). Abra o GraphoClip pelo servidor local: python server/server.py → http://127.0.0.1:8765 — ou use “↗ Abrir no YouTube”.");
   }
 }
 function hideYtPlayer() {
@@ -2469,6 +2555,11 @@ function hideYtPlayer() {
   videoEl.style.display = "";
   if (videoEl.src) $("#emptyPlayer").style.display = "none";
 }
+if ($("#btnOpenYtWatch")) $("#btnOpenYtWatch").addEventListener("click", () => {
+  const btn = $("#btnOpenYtWatch");
+  const id = (btn && btn.dataset.vid) || parseYouTubeId(($("#ytUrlInput") || {}).value || "");
+  if (id) window.open("https://www.youtube.com/watch?v=" + id, "_blank", "noopener");
+});
 function loadRemoteVideo(url, label) {
   if (state.videoUrl && state.videoUrl.startsWith("blob:")) URL.revokeObjectURL(state.videoUrl);
   state.videoFile = null;
