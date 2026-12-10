@@ -1,4 +1,4 @@
-# 🎓 CourseStudio — Video Converter for Online Courses & Social Media
+# 🎓 GraphoClip — Video Converter for Online Courses & Social Media
 
 > 🌐 **English** · [Português (BR)](README.pt-BR.md)
 
@@ -72,7 +72,7 @@ README.pt-BR.md     → versão em português
 ## ⚠️ Honest limitations of this local prototype
 
 - Conversion to MP4/H.264/AAC runs in the browser via FFmpeg.wasm: the first export downloads the converter (~30 MB, internet required that once), and huge files can hit browser memory limits (fallback = realtime recording download + warning).
-- Udemy/Hotmart don't allow automatic video publishing for every account; CourseStudio prepares the **complete package** and simulates sending it through the registered connection (token/webhook).
+- Udemy/Hotmart don't allow automatic video publishing for every account; GraphoClip prepares the **complete package** and simulates sending it through the registered connection (token/webhook).
 - Direct social publishing depends on **your own** platform credentials/apps (Google OAuth client, TikTok developer app, Meta Graph API token) and on each platform's policies above — no password ever passes through this system.
 - Cut analysis is heuristic over your script. Fully automatic silence detection in the audio requires the production version below.
 

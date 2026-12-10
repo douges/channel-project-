@@ -1,5 +1,5 @@
 "use strict";
-/* CourseStudio — conversor de vídeos para cursos (processamento 100% no navegador) */
+/* GraphoClip — conversor de vídeos para cursos (processamento 100% no navegador) */
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -500,7 +500,7 @@ async function transcodeBlobToProfile(blob, profile, opts = {}) {
       "-r", String(profile.fps), "-pix_fmt", "yuv420p",
       "-c:a", "aac", "-b:a", profile.aBitrate, "-ar", "48000", "-ac", "2");
     if (!withAudio) a.push("-shortest");
-    a.push("-movflags", "+faststart", "-metadata", `title=${profile.label} - CourseStudio`, "-y", outName);
+    a.push("-movflags", "+faststart", "-metadata", `title=${profile.label} - GraphoClip`, "-y", outName);
     return a;
   };
   let ret = await ff.exec(buildArgs(true));
@@ -1262,7 +1262,8 @@ $("#btnLoadDemoTranscript").addEventListener("click", () => {
 });
 
 /* ---------------- Conexão com a plataforma ---------------- */
-const CONN_KEY = "coursestudio_connection_v1";
+const CONN_KEY = "graphoclip_connection_v1";
+const OLD_CONN_KEY = "coursestudio_connection_v1"; // nome anterior do projeto (fallback de leitura)
 function connectedCourseName() {
   return (state.connected && state.connected.courseName) || $("#connCourseName").value.trim() || "Minha Aula";
 }
@@ -1374,7 +1375,7 @@ $("#btnSyncCourse").addEventListener("click", () => {
 });
 $("#btnDisconnect").addEventListener("click", () => {
   state.connected = null;
-  try { localStorage.removeItem(CONN_KEY); } catch (e) {}
+  try { localStorage.removeItem(CONN_KEY); localStorage.removeItem(OLD_CONN_KEY); } catch (e) {}
   $("#connLog").innerHTML = "";
   updateConnectionUI();
   toast("Plataforma desconectada.");
@@ -1401,7 +1402,7 @@ function renderChecklist() {
 function buildReport() {
   const a = state.analysis;
   const p = PLATFORMS[state.platform];
-  let txt = `COURSESTUDIO — RELATÓRIO DA AULA\n${"=".repeat(44)}\nCurso: ${connectedCourseName()}\nPlataforma: ${p.label}\nGerado em: ${new Date().toLocaleString("pt-BR")}\nDuração atual: ${fmtTime(effectiveDuration())}\n`;
+  let txt = `GRAPHOCLIP — RELATÓRIO DA AULA\n${"=".repeat(44)}\nCurso: ${connectedCourseName()}\nPlataforma: ${p.label}\nGerado em: ${new Date().toLocaleString("pt-BR")}\nDuração atual: ${fmtTime(effectiveDuration())}\n`;
   if (a) {
     txt += `Nova duração sugerida: ${fmtTime(a.newDuration)} (economia de ${fmtTime(a.savingSec)})\nPalavras: ${a.words} · Ritmo: ${a.rate} pal/min\nPontuações — Retenção: ${a.scores.retention}% · Clareza: ${a.scores.clarity}% · Estrutura: ${a.scores.structure}%\n`;
     txt += `\nVEREDITO\n${buildVerdict(a)}\n`;
@@ -1417,7 +1418,7 @@ $("#btnDlReport").addEventListener("click", () =>
   downloadText(buildReport(), `relatorio-${slugify(connectedCourseName())}.txt`));
 $("#btnDlManifest").addEventListener("click", () => {
   const manifest = {
-    gerador: "CourseStudio",
+    gerador: "GraphoClip",
     geradoEm: new Date().toISOString(),
     plataforma: PLATFORMS[state.platform].label,
     curso: connectedCourseName(),
@@ -1691,7 +1692,7 @@ ${c.script || "(trecho do vídeo entre os tempos acima)"}
 LEGENDA PARA POSTAR:
 ${c.caption}
 `).join("\n" + "-".repeat(52) + "\n\n");
-  downloadText(`COURSESTUDIO — Pacote de cortes verticais\n${"=".repeat(44)}\n\n${txt}`, `pacote-cortes-${slugify(connectedCourseName())}.txt`);
+  downloadText(`GRAPHOCLIP — Pacote de cortes verticais\n${"=".repeat(44)}\n\n${txt}`, `pacote-cortes-${slugify(connectedCourseName())}.txt`);
   toast("📦 Pacote de roteiros dos cortes baixado (.txt).");
 });
 $("#btnToggleVertical").addEventListener("click", () => {
@@ -2001,7 +2002,7 @@ $("#btnDownloadDarkKit").addEventListener("click", () => {
   const p = state.darkPlan;
   if (!p) { toast("Crie o plano do canal dark primeiro.", true); return; }
   const txt =
-`COURSESTUDIO — KIT DO CANAL DARK (YOUTUBE)\n${"=".repeat(48)}\n` +
+`GRAPHOCLIP — KIT DO CANAL DARK (YOUTUBE)\n${"=".repeat(48)}\n` +
 `Nicho: ${p.nicheLabel}\nFormato: ${p.formatLabel}\nObjetivo: ${p.goalLabel}\nPúblico: ${p.audience}\nFrequência: ${p.freq}\n${p.videoKw.length ? "Temas do seu vídeo atual: " + p.videoKw.join(", ") + "\n" : ""}\n` +
 `\nNOMES SUGERIDOS\n${p.names.map((n) => "- " + n).join("\n")}\n` +
 `\nDESCRIÇÃO DO CANAL\n${p.desc}\n` +
@@ -2028,7 +2029,8 @@ $("#btnDownloadDarkKit").addEventListener("click", () => {
 state.ytConn = null; state.ytAccessToken = "";
 state.ttConn = null;
 state.igConn = null;
-const AUTO_CONN_KEY = "coursestudio_auto_publish_v1";
+const AUTO_CONN_KEY = "graphoclip_auto_publish_v1";
+const OLD_AUTO_CONN_KEY = "coursestudio_auto_publish_v1"; // nome anterior do projeto (fallback de leitura)
 
 function autoPlatformLabel(p) { return { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram Reels" }[p] || p; }
 function autoLog(line) {
@@ -2071,7 +2073,7 @@ function saveAutoPrefs() {
 }
 function loadAutoPrefs() {
   try {
-    const d = JSON.parse(localStorage.getItem(AUTO_CONN_KEY) || "null");
+    const d = JSON.parse(localStorage.getItem(AUTO_CONN_KEY) || localStorage.getItem(OLD_AUTO_CONN_KEY) || "null");
     if (!d) return;
     if (d.ytClientId && $("#ytClientId")) $("#ytClientId").value = d.ytClientId;
     if (d.tiktokToken && $("#tiktokAccessToken")) $("#tiktokAccessToken").value = d.tiktokToken;
@@ -2541,7 +2543,7 @@ if ($("#ytUrlInput")) $("#ytUrlInput").addEventListener("keydown", (e) => { if (
   updateQualityScore();
   renderTimeline(null);
   try {
-    const saved = JSON.parse(localStorage.getItem(CONN_KEY) || "null");
+    const saved = JSON.parse(localStorage.getItem(CONN_KEY) || localStorage.getItem(OLD_CONN_KEY) || "null");
     if (saved) {
       state.connected = saved;
       $("#connPlatform").value = saved.platform;

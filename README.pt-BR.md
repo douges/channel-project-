@@ -1,4 +1,4 @@
-# 🎓 CourseStudio — Conversor de Vídeos para Cursos Online e Redes Sociais
+# 🎓 GraphoClip — Conversor de Vídeos para Cursos Online e Redes Sociais
 
 > 🌐 [English](README.md) · **Português (BR)**
 

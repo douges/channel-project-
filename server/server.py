@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-CourseStudio — servidor local opcional (importação a partir de links do YouTube).
+GraphoClip — servidor local opcional (importação a partir de links do YouTube).
 
 Uso:
     pip install yt-dlp
     python server/server.py
     Abra http://127.0.0.1:8765
 
-Com este servidor rodando, o CourseStudio consegue, a partir de um link do YouTube:
+Com este servidor rodando, o GraphoClip consegue, a partir de um link do YouTube:
   - GET  /api/health              -> {ok, ytDlp}
   - POST /api/youtube/import      {url} -> título, autor, duração e legendas (pt/en, com tempos)
   - POST /api/youtube/download    {url} -> baixa o vídeo (até 1080p, MP4) p/ server/files/ e devolve
@@ -269,7 +269,7 @@ def extract(url, download):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "CourseStudio/1.0"
+    server_version = "GraphoClip/1.0"
 
     def end_headers(self):
         self.send_header("Access-Control-Allow-Origin", "*")
@@ -385,7 +385,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    print("CourseStudio local: http://127.0.0.1:%d" % PORT)
+    print("GraphoClip local: http://127.0.0.1:%d" % PORT)
     print("yt-dlp:", "OK" if yt_dlp else "NÃO instalado (rode: pip install yt-dlp)")
     try:
         server.serve_forever()
