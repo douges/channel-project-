@@ -98,7 +98,7 @@
         <div class="player-wrap" id="playerWrap">
           <video id="videoEl" controls playsinline preload="metadata"></video>
           <div id="ytPlayerWrap" hidden>
-            <iframe id="ytIframe" title="Vídeo do YouTube importado" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+            <iframe id="ytIframe" title="Vídeo do YouTube importado" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
           </div>
           <div id="subtitleOverlay" class="subtitle-overlay" hidden></div>
           <div id="emptyPlayer" class="empty-player">

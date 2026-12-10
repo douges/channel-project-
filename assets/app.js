@@ -2412,9 +2412,17 @@ function showYtPlayer(id) {
   wrap.hidden = false;
   videoEl.style.display = "none";
   $("#emptyPlayer").style.display = "none";
+  // YouTube exige identificação do embed (Erro 153 sem isto): referrerpolicy + origin da página.
+  frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
   if (frame.dataset.vid !== id) {
     frame.dataset.vid = id;
-    frame.src = `https://www.youtube.com/embed/${id}?rel=0&modestbranding=1`;
+    const originParam = (location.origin && location.origin !== "null")
+      ? "&origin=" + encodeURIComponent(location.origin)
+      : "";
+    frame.src = `https://www.youtube.com/embed/${id}?rel=0&modestbranding=1&enablejsapi=1${originParam}`;
+  }
+  if (location.protocol === "file:") {
+    ytStatus("⚠️ Player do YouTube em file:// pode mostrar o Erro 153 (sem origem/referrer válido). Abra o GraphoClip pelo servidor local: python server/server.py → http://127.0.0.1:8765");
   }
 }
 function hideYtPlayer() {
